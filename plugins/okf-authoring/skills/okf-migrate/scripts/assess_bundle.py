@@ -657,6 +657,43 @@ def scan_bundle(bundle_root: Path) -> dict[str, Any]:
                         "detail": "Deprecated concept has no 'superseded_by'; add if a replacement exists.",
                     }
                 )
+            sup = fm.get("superseded_by")
+            if not is_blank(sup):
+                if status != "deprecated":
+                    findings.append(
+                        {
+                            "severity": "P1",
+                            "rule": "S5.4/superseded-by-non-deprecated",
+                            "file": rel,
+                            "detail": f"'superseded_by' is set on status={status or 'stable'!r}; §5.4 defines it only for status: deprecated (check for custom key collision).",
+                        }
+                    )
+                if not isinstance(sup, str):
+                    findings.append(
+                        {
+                            "severity": "P1",
+                            "rule": "S5.4/superseded-by-shape",
+                            "file": rel,
+                            "detail": f"'superseded_by' is {type(sup).__name__}; §5.4 expects a single path or URI string.",
+                        }
+                    )
+                else:
+                    s_val = sup.strip()
+                    looks_like_path = (
+                        bool(URI_SCHEME_RE.match(s_val))
+                        or s_val.startswith("/")
+                        or "/" in s_val
+                        or s_val.endswith(".md")
+                    )
+                    if not looks_like_path:
+                        findings.append(
+                            {
+                                "severity": "P1",
+                                "rule": "S5.4/superseded-by-shape",
+                                "file": rel,
+                                "detail": f"'superseded_by' ({s_val!r}) does not look like a §6.2 path or URI (possible custom key collision; use an x-* key if storing an ID).",
+                            }
+                        )
 
             _, sa_err = parse_timestamp(fm.get("stale_after"))
             if sa_err:

@@ -175,6 +175,22 @@ class AssessBundleTests(unittest.TestCase):
         tag_rules = [f["rule"] for f in report["findings"] if f["file"] == "tags.md"]
         self.assertIn("S11.2/scalar-comma-tags", tag_rules)
 
+    def test_superseded_by_collision_and_non_deprecated(self) -> None:
+        report = self._scan(
+            {
+                "index.md": '---\nokf_version: "0.3"\ntitle: T\ndescription: D\n---\n',
+                "ok.md": "---\ntype: Metric\nstatus: deprecated\nsuperseded_by: /metrics/new.md\n---\n",
+                "active.md": "---\ntype: Metric\nstatus: stable\nsuperseded_by: /metrics/new.md\n---\n",
+                "proposal.md": "---\ntype: Change Proposal\nstatus: deprecated\nsuperseded_by: prop-042\n---\n",
+            }
+        )
+        ok_rules = [f["rule"] for f in report["findings"] if f["file"] == "ok.md"]
+        active_rules = [f["rule"] for f in report["findings"] if f["file"] == "active.md"]
+        prop_rules = [f["rule"] for f in report["findings"] if f["file"] == "proposal.md"]
+        self.assertEqual(ok_rules, [])
+        self.assertEqual(active_rules, ["S5.4/superseded-by-non-deprecated"])
+        self.assertEqual(prop_rules, ["S5.4/superseded-by-shape"])
+
 
 if __name__ == "__main__":
     unittest.main()
