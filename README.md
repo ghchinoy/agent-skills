@@ -58,9 +58,10 @@ The repository is organized into 17 thematic plugins under `plugins/`:
 - **`skills-to-plugins`**: Audits flat skills repositories for conformance debt, groups co-dependent skills, generates `plugin.json` and `.claude-plugin/marketplace.json` manifests, and enforces spec containment rules. Includes audit, validation, and template assets.
 
 ### 8. 📖 OKF Authoring (`plugins/okf-authoring`)
-*Tool-agnostic authoring and validation for conformant Open Knowledge Format (OKF) v0.2 knowledge bundles, including the v0.2 provenance, trust, and lifecycle vocabulary.*
+*Tool-agnostic authoring, validation, and v0.2-to-v0.3 migration assessment for Open Knowledge Format (OKF) knowledge bundles, tooling codebases, schemas, and skills.*
 - **`okf-author`**: Authors a conformant OKF v0.2 bundle by hand or from a description — one concept per markdown file with a required non-empty `type`, a root `index.md` declaring `okf_version`, bundle-relative links as relationship edges, and correct trust frontmatter (derives trust tiers, never stores a credibility score). Includes a complete example bundle.
 - **`okf-validate`**: Checks §11 conformance and trust-signal well-formedness, reporting everything as advisories and never rejecting a bundle for optional, unknown, or broken content. Works fully by hand; opportunistically shells to `okfcli`/`binder`/`factile`/`openknowledge` when installed.
+- **`okf-migrate`**: Read-only OKF v0.1/v0.2 → v0.3 migration readiness assessor for bundles, tooling codebases (including polyglot companion packages and derived SQL views), protobuf/API schemas, and skills. Produces severity-tiered `P0`/`P1`/`P2` findings with `file:line` evidence, a Hard Decisions Register, and a dependency-ordered phased migration plan. Includes a zero-dependency bundle scanner (`scripts/assess_bundle.py`, with `--fail-on p0|p1` reassessment gating), unit tests (`scripts/test_assess_bundle.py`), and a normative delta checklist (`references/v0.2-to-v0.3-checklist.md`).
 
 ### 9. ⚖️ Automation Governance (`plugins/automation-governance`)
 *Frameworks and tooling for evaluating AI automation readiness (Google DeepMind Intelligent AI Delegation) and auditing AI agents against W3C User Agent fiduciary duties (Protection, Honesty, Loyalty).*
