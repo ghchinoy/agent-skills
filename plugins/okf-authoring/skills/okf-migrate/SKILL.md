@@ -31,7 +31,7 @@ Inspect the target repository or directory and classify it into one or more mode
 | **Schema / Proto / API** | `okf-proto`, JSON schemas, GraphQL/Connect contracts | Mode B + Schema Delta |
 | **Agent Skills / Docs** | `okf-author`, `okf-validate`, `okf-convert`, prompt templates | Mode B + Skill/Doc Audit |
 
-**Polyglot & companion workspace check (required for Mode B):** Before auditing source files, enumerate **all** language manifests (`go.mod`, `package.json`, `pyproject.toml`, `Cargo.toml`) and any cross-language conformance harnesses (e.g., `scripts/conformance/`). Companion packages (such as a TypeScript frontend package bound to Go trust rules in CI) MUST be audited alongside the primary codebase.
+**Polyglot & companion workspace check (required for Mode B):** Before auditing source files, enumerate **all** language manifests (`go.mod`, `package.json`, `pyproject.toml`, `Cargo.toml`) and any cross-language conformance harnesses (e.g., `<repo>/scripts/conformance/`). Companion packages (such as a TypeScript frontend package bound to Go trust rules in CI) MUST be audited alongside the primary codebase.
 
 **Multi-repo dependency ordering:** When assessing multiple repositories together, parse cross-repo imports in `go.mod` / `package.json` first so leaf libraries (e.g. `okf-proto`) are ordered ahead of consumers (`binder` → `knot` + bundles) rather than placed in parallel waves.
 
@@ -83,7 +83,7 @@ Audit every discovered language workspace against the **12-point v0.3 readiness 
 9. **Bundle graph edges (§6.4):** Include concept-resolving path fields as directed edges alongside Markdown links.
 10. **Deprecation & `superseded_by` (§5.4):** Parse/follow `superseded_by` and reconcile with any domain-specific replacement edges (e.g., `replacedBy`).
 11. **Attested Computation (§10):** Require `runtime` + `attester` before showing attested; `parameters` require `name` + `type` (`required` defaults `false`); deterministic fenced `# Computation` locator; verdict minimum `{ ok, reason? }`.
-12. **Extensions, schemas, skills & spec-watch hygiene (§4.1, §12.2):** Audit unprefixed custom keys (`relations`, `scheme`, etc.) for `x-` migration risk; check protobuf/API structs for new fields (`superseded_by`, bundle metadata, historical vs. current `verified`); check bundled skills/docs for pinned `"0.2"` assumptions; recommend a lightweight upstream spec-watch manifest (e.g., `scripts/upstream-okf.json` pinning `SPEC.md` hash + upstream validator release) as a standard `P2` hygiene item.
+12. **Extensions, schemas, skills & spec-watch hygiene (§4.1, §12.2):** Audit unprefixed custom keys (`relations`, `scheme`, etc.) for `x-` migration risk; check protobuf/API structs for new fields (`superseded_by`, bundle metadata, historical vs. current `verified`); check bundled skills/docs for pinned `"0.2"` assumptions; recommend a lightweight upstream spec-watch manifest (e.g., `<repo>/scripts/upstream-okf.json` pinning `SPEC.md` hash + upstream validator release) as a standard `P2` hygiene item.
 
 Also check **producer write paths** (e.g., `enrich`, `convert`, `ingest`, `apply`): verify whether mechanical edits accidentally bump `generated.at` and invalidate existing human verifications.
 

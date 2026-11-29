@@ -222,6 +222,8 @@ test("AC3: zero pages from assets/example-bundle — by exact count and by conte
     [
       "plugins/okf-authoring",
       "plugins/okf-authoring/okf-author",
+      "plugins/okf-authoring/okf-migrate",
+      "plugins/okf-authoring/okf-migrate/references/v0.2-to-v0.3-checklist",
       "plugins/okf-authoring/okf-validate",
       "plugins/okf-authoring/references/okf-v0.2-spec-summary",
       "skills",
@@ -473,7 +475,7 @@ test("AC10: the plugin page renders plugin.json's description, not marketplace.j
 
   assert.equal(rendered, manifest.description);
   assert.ok(
-    rendered.includes("including the v0.2 provenance, trust, and lifecycle vocabulary"),
+    rendered.includes("tooling codebases, schemas, and skills"),
     "the plugin.json-only clause is missing — marketplace.json's description was used",
   );
   assert.notEqual(rendered, indexDesc);

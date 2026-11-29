@@ -168,6 +168,7 @@ test("AC4: enumeration reads marketplace.json and skills/'s immediate children o
   const probes = calls.filter((c) => /(^|\/)SKILL\.md$/.test(c.path)).map((c) => c.path);
   assert.deepEqual(probes.sort(), [
     `plugins/${PLUGIN}/skills/okf-author/SKILL.md`,
+    `plugins/${PLUGIN}/skills/okf-migrate/SKILL.md`,
     `plugins/${PLUGIN}/skills/okf-validate/SKILL.md`,
   ]);
 
@@ -178,7 +179,7 @@ test("AC4: enumeration reads marketplace.json and skills/'s immediate children o
 
   assert.deepEqual(
     plugins[0].skills.map((s) => s.name),
-    ["okf-author", "okf-validate"],
+    ["okf-author", "okf-validate", "okf-migrate"],
     "skills must be in marketplace.json's declared order",
   );
 });

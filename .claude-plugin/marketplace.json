@@ -82,7 +82,7 @@
     {
       "name": "okf-authoring",
       "source": "./plugins/okf-authoring",
-      "description": "Tool-agnostic authoring, validation, and v0.2-to-v0.3 migration assessment for Open Knowledge Format (OKF) knowledge bundles and tooling",
+      "description": "Tool-agnostic authoring, validation, and v0.2-to-v0.3 migration assessment for Open Knowledge Format (OKF) knowledge bundles",
       "skills": [
         "./plugins/okf-authoring/skills/okf-author",
         "./plugins/okf-authoring/skills/okf-validate",
