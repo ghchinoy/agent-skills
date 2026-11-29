@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "okf-authoring",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "OKF v0.2-to-v0.3 migration readiness assessment (okf-migrate) for Open Knowledge Format bundles and tooling, plus deprecated v0.2 okf-author and okf-validate skills (prefer upstream okf-generate and okf-consume for v0.3).",
   "author": {
     "name": "ghchinoy",
