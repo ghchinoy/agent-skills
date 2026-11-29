@@ -50,9 +50,8 @@ DATETIME_OFFSET_RE = re.compile(
 DATETIME_NO_OFFSET_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?$"
 )
-# Matches upstream open-knowledge-format validate.py (§7):
-# <producer>/<version> OR <scheme>:<id>
-ACTOR_RE = re.compile(r"^([^\s/:]+/\S+|[A-Za-z][A-Za-z0-9+.-]*:\S+)$")
+# OKF §7: <producer>/<version> OR lowercase <scheme>:<opaque id> (id may contain spaces, open-knowledge-format#22)
+ACTOR_RE = re.compile(r"^([^\s/:]+/\S+|[a-z][a-z0-9+.-]*:\S.*)$")
 ATX_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 

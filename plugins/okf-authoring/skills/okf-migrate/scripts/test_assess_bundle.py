@@ -91,11 +91,15 @@ class AssessBundleTests(unittest.TestCase):
 
     def test_actor_validation_custom_scheme_vs_bare_string(self) -> None:
         self.assertTrue(assess_bundle.is_valid_actor("human:alice"))
+        self.assertTrue(assess_bundle.is_valid_actor("human:Jane Doe"))
+        self.assertTrue(assess_bundle.is_valid_actor("team:Core Platform"))
         self.assertTrue(assess_bundle.is_valid_actor("team:finance-fpa"))
         self.assertTrue(assess_bundle.is_valid_actor("service:custom-bot"))
         self.assertTrue(assess_bundle.is_valid_actor("binder/0.9.0"))
+        self.assertFalse(assess_bundle.is_valid_actor("Human:bob"))
         self.assertFalse(assess_bundle.is_valid_actor("alice"))
         self.assertFalse(assess_bundle.is_valid_actor("human:"))
+        self.assertFalse(assess_bundle.is_valid_actor("human:   "))
         self.assertFalse(assess_bundle.is_valid_actor("/1.0"))
 
         report = self._scan(

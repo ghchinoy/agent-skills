@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires python3 for automated bundle scanning; codebase assessment works with standard file inspection tools.
 metadata:
   author: ghchinoy
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # OKF v0.3 Migration Assessment (`okf-migrate`)
@@ -75,7 +75,7 @@ Audit every discovered language workspace against the **12-point v0.3 readiness 
 1. **Path resolution & sandboxing (§6, §12.1):** Unified link + path-field resolver, bundle-root symlink escape guard, and optional §12.1 fallback gated to `okf_version <= 0.2` / unversioned bundles.
 2. **Current-only trust tiers, SQL views & actors (§5.3, §7):** Filter `verified` to `at >= generated.at` (when `generated` is present), preserve older events as history, map `team:` to `machine-confirmed`, widen actor validators (`IsValidActor` / `isValidActor`) to accept arbitrary `<scheme>:<id>` values as non-human, and audit **downstream SQL views / materialized projections** (e.g., `derivation.sql`, DDL) that recompute trust tiers from attestation tables.
 3. **Concept discovery & assets (§3.2, §11.1):** Skip `.md` files without frontmatter/`type` (warn, do not fail conformance), ignore dot-paths, classify non-`.md` as assets.
-4. **YAML 1.2 & nested round-trip preservation (§4, §4.1):** Core schema, duplicate-key rejection, quoting number/boolean/colon scalars on emit, and MUST-preserve unknown keys **at every nesting level** (audit nested sub-schemas such as Zod `Actorstamp`/`Source` `.passthrough()`, JSON Schema `additionalProperties`, and Protobuf structs, not just top-level concepts).
+4. **YAML 1.2 & nested round-trip preservation (§4, §4.1):** Core schema, duplicate-key handling (producers MUST NOT emit duplicate keys; consumers MAY reject and validators SHOULD flag duplicates), quoting number/boolean/colon scalars on emit, and MUST-preserve unknown keys **at every nesting level** (audit nested sub-schemas such as Zod `Actorstamp`/`Source` `.passthrough()`, JSON Schema `additionalProperties`, and Protobuf structs, not just top-level concepts).
 5. **Timestamps (§5):** All 6 timestamp keys (`generated.at`, `verified[].at`, `stale_after`, `sources[].last_modified`, `usage_window.from`, `usage_window.to`) accepting RFC 3339 `date-time` and `full-date` (UTC midnight), quoted or native; reject offset-less datetimes.
 6. **Fail-closed lifecycle (§5.4, §5.5):** Unparseable `stale_after` never fresh; unknown `status` not `stable` and excluded from current-knowledge filters.
 7. **Consumer resilience (§11.2):** `null`/`""`/`[]` = absent; single item accepted as 1-element list for `tags`/`sources`/`verified`/`parameters` without comma-splitting `tags`; ignore incomplete family entries with warning.
@@ -101,5 +101,6 @@ Always present findings in this four-part structure:
 ## Step 3: Post-Wave Reassessment Verification Loop
 
 After each migration wave ships, re-run `okf-migrate` against the migrated target:
-- Run `assess_bundle.py <bundle> --fail-on p1` on every bundle/fixture to confirm **0 P0, 0 P1**.
+- Run `assess_bundle.py <bundle> --fail-on p1` on every **production bundle and v0.3 fixture** to confirm **0 P0, 0 P1**.
+- Distinguish **deliberate legacy-compat test fixtures** (e.g., `testdata/` bundles that intentionally exercise §12.1 v0.2 bare-path fallbacks or v0.1 `# Citations` migration): exempt them from the `0 P0, 0 P1` gate and note the exemption explicitly in the reassessment table.
 - Re-verify every `P0` and `P1` row from the initial Mode B Findings Table (including companion packages and SQL views) and record the before/after delta.
