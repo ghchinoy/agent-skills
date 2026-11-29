@@ -35,7 +35,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
-import { fieldRows, mainOf, plantOrThrow, repoRoot, siteRoot, sourceRoutes, walk } from "./_helpers.mjs";
+import { elementsWithAttr, fieldRows, mainOf, plantOrThrow, repoRoot, siteRoot, sourceRoutes, toText, walk } from "./_helpers.mjs";
 
 const run = promisify(execFile);
 
@@ -1076,11 +1076,17 @@ test("E2E: the rendered install command is DERIVED from REPO_URL, not hard-coded
   // different assertions — pooling them would have meant either exempting the
   // generated ones or asserting that a verbatim lift follows a site constant.
   const slugsOn = (h) => [...h.matchAll(/npx skills add ([^\s<]+)/g)].map((m) => m[1]);
+  const generatedSlugsOn = (h) =>
+    elementsWithAttr(h, "data-install-command").flatMap((e) => slugsOn(toText(e.inner)));
   const generated = new Set();
   const lifted = new Set();
   for (const p of pages) {
     const source = await liftedSource(p.rel);
-    for (const slug of slugsOn(p.text)) (source === null ? generated : lifted).add(slug);
+    if (source === null) {
+      for (const slug of generatedSlugsOn(p.text)) generated.add(slug);
+    } else {
+      for (const slug of slugsOn(p.text)) lifted.add(slug);
+    }
   }
   assert.ok(
     generated.size > 0,
@@ -1136,7 +1142,15 @@ test("E2E control: the real build renders the real slug, so the check above is n
 
   const html = [];
   for (const f of await walk(real)) if (f.endsWith(".html")) html.push(await readFile(f, "utf8"));
-  const commands = [...new Set(html.flatMap((h) => [...h.matchAll(/npx skills add ([^\s<]+)/g)].map((m) => m[1])))];
+  const commands = [
+    ...new Set(
+      html.flatMap((h) =>
+        elementsWithAttr(h, "data-install-command").flatMap((e) =>
+          [...toText(e.inner).matchAll(/npx skills add ([^\s<]+)/g)].map((m) => m[1]),
+        ),
+      ),
+    ),
+  ];
   if (commands.length === 0) return;
 
   const config = await readFile(join(siteRoot, "src/site.config.mjs"), "utf8");
