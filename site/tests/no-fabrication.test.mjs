@@ -220,7 +220,7 @@ test("AC9 scope: the word Author DOES appear in prose, and that is correct", asy
   const skillHtml = pageFor(pages, `plugins/${PLUGIN}/okf-author`).html;
   const declared = await declaredOf("okf-author");
 
-  assert.ok(declared.description.startsWith("Author"), "the description no longer begins with Author");
+  assert.ok(declared.description.includes("Author"), "the description no longer contains Author");
   assert.ok(toText(skillHtml).includes("Author"), "the declared word was suppressed from the page");
 
   // The plugin page renders plugin.json's declared author object, labelled as

@@ -419,7 +419,7 @@ test("AC7: both skill descriptions render in full, unclipped, at 755 and 790 cha
       `${skill}: description element carries a line-clamp`,
     );
   }
-  assert.deepEqual(lengths, { "okf-author": 755, "okf-validate": 790 });
+  assert.deepEqual(lengths, { "okf-author": 679, "okf-validate": 556 });
 
   // Every skill page carries a copy-install button whose data attribute matches the
   // rendered install command byte-for-byte.
@@ -475,7 +475,7 @@ test("AC10: the plugin page renders plugin.json's description, not marketplace.j
 
   assert.equal(rendered, manifest.description);
   assert.ok(
-    rendered.includes("tooling codebases, schemas, and skills"),
+    rendered.includes("prefer upstream okf-generate and okf-consume for v0.3"),
     "the plugin.json-only clause is missing — marketplace.json's description was used",
   );
   assert.notEqual(rendered, indexDesc);
@@ -499,11 +499,11 @@ test("AC10 control: the marketplace description is not rendered as the plugin de
 
 // ── AC11 ────────────────────────────────────────────────────────────────────
 
-test("AC11: '# Concepts' (line 71) and '# Schema' (line 97) render as code, not headings", async () => {
+test("AC11: '# Concepts' (line 73) and '# Schema' (line 99) render as code, not headings", async () => {
   const { raw } = await source(SKILL_MD("okf-author"));
   const lines = raw.split("\n");
-  assert.equal(lines[70], "# Concepts", "source line 71 is not '# Concepts' any more");
-  assert.equal(lines[96], "# Schema", "source line 97 is not '# Schema' any more");
+  assert.equal(lines[72], "# Concepts", "source line 73 is not '# Concepts' any more");
+  assert.equal(lines[98], "# Schema", "source line 99 is not '# Schema' any more");
 
   const pages = await distContentPages();
   const html = mainOf(page(pages, `plugins/${PLUGIN}/okf-author`).html);
@@ -541,7 +541,7 @@ test("AC11 control: the real H1 IS treated as a heading", async () => {
   // so it must appear as the page's H1 and NOT inside a <pre>.
   const { raw } = await source(SKILL_MD("okf-author"));
   const h1 = raw.split("\n").find((l) => l.startsWith("# "));
-  assert.equal(h1, "# Author an OKF v0.2 bundle");
+  assert.equal(h1, "# Author an OKF v0.2 bundle (Deprecated)");
   const title = h1.replace(/^#\s+/, "");
 
   const pages = await distContentPages();

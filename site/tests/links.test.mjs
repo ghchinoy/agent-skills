@@ -53,13 +53,13 @@ async function linksInSource(file) {
   return out;
 }
 
-test("AC5: the three escaping reference links are at lines 25, 29 and 127 of the source", async () => {
+test("AC5: the three escaping reference links are at lines 27, 31 and 129 of the source", async () => {
   const links = await linksInSource(join(SKILLS, "okf-author", "SKILL.md"));
   const escaping = links.filter((l) => l.target.startsWith("../../references/"));
   assert.deepEqual(escaping, [
-    { line: 25, target: "../../references/okf-v0.2-spec-summary.md" },
-    { line: 29, target: "../../references/trust-vocabulary.md" },
-    { line: 127, target: "../../references/trust-vocabulary.md" },
+    { line: 27, target: "../../references/okf-v0.2-spec-summary.md" },
+    { line: 31, target: "../../references/trust-vocabulary.md" },
+    { line: 129, target: "../../references/trust-vocabulary.md" },
   ]);
 });
 

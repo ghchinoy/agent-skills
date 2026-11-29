@@ -205,17 +205,20 @@ test("real data: exactly the six link targets outside code in okf-author/SKILL.m
   const seen = [];
   rewriteLinks(body, (t, at) => (seen.push(`${at.line}:${t}`), t), { lineOffset: 7 });
   assert.deepEqual(seen, [
-    "20:#cli-is-opportunistic-never-required",
-    "25:../../references/okf-v0.2-spec-summary.md",
-    "29:../../references/trust-vocabulary.md",
-    "33:assets/example-bundle/",
-    "127:../../references/trust-vocabulary.md",
-    "155:../okf-validate/SKILL.md",
+    "11:https://github.com/open-knowledge-format/open-knowledge-format/tree/main/skills/okf-generate",
+    "11:https://github.com/open-knowledge-format/open-knowledge-format/tree/main/skills/okf-consume",
+    "11:https://github.com/open-knowledge-format/open-knowledge-format",
+    "22:#cli-is-opportunistic-never-required",
+    "27:../../references/okf-v0.2-spec-summary.md",
+    "31:../../references/trust-vocabulary.md",
+    "35:assets/example-bundle/",
+    "129:../../references/trust-vocabulary.md",
+    "157:../okf-validate/SKILL.md",
   ]);
   // The three D3 links the acceptance criteria name, at the lines they name.
-  assert.ok(seen.includes("25:../../references/okf-v0.2-spec-summary.md"));
-  assert.ok(seen.includes("29:../../references/trust-vocabulary.md"));
-  assert.ok(seen.includes("127:../../references/trust-vocabulary.md"));
+  assert.ok(seen.includes("27:../../references/okf-v0.2-spec-summary.md"));
+  assert.ok(seen.includes("31:../../references/trust-vocabulary.md"));
+  assert.ok(seen.includes("129:../../references/trust-vocabulary.md"));
   // And NOT the bundle-relative examples inside the fences at lines 73 and 103.
   assert.ok(
     !seen.some((s) => s.includes("/tables/orders.md") || s.includes("/tables/customers.md")),
