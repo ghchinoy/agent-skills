@@ -8,7 +8,7 @@ metadata:
 
 # Validate an OKF v0.2 bundle (Deprecated)
 
-> **Deprecated for OKF v0.3:** Prefer the official upstream [`okf-generate`](https://github.com/open-knowledge-format/open-knowledge-format/tree/main/skills/okf-generate) skill (including its `validate.py` validator) from [`open-knowledge-format/open-knowledge-format`](https://github.com/open-knowledge-format/open-knowledge-format) for OKF v0.3 conformance validation. To assess existing v0.1/v0.2 bundles or tooling for v0.3 migration, use **`okf-migrate`**. This skill is retained only for legacy OKF v0.2 reference.
+> **Deprecated for OKF v0.3:** Prefer the official upstream [`okf-generate`](https://github.com/open-knowledge-format/open-knowledge-format/tree/main/skills/okf-generate) skill (including its `validate.py` validator) from [`open-knowledge-format/open-knowledge-format`](https://github.com/open-knowledge-format/open-knowledge-format) for OKF v0.3 spec conformance and field-shape checks. For **CI governance gates** that upstream `validate.py` intentionally leaves as `info`-only (minimum trust tiers via `--require-tier`, staleness and orphan-concept exit gates, or Protobuf round-trip checks), layer `binder review --strict` and `okf-proto export` alongside `validate.py`. To assess existing v0.1/v0.2 bundles or tooling for v0.3 migration, use **`okf-migrate`**. This skill is retained only for legacy OKF v0.2 reference.
 
 This skill checks a bundle against **OKF v0.2 §11 conformance** and the
 well-formedness of its optional trust vocabulary, and produces an **advisory

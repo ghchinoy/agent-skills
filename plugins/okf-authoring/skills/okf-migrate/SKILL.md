@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires python3 for automated bundle scanning; codebase assessment works with standard file inspection tools.
 metadata:
   author: ghchinoy
-  version: "1.2.0"
+  version: "1.2.1"
 ---
 
 # OKF v0.3 Migration Assessment (`okf-migrate`)
@@ -66,6 +66,7 @@ Verify and categorize every finding against [`references/v0.2-to-v0.3-checklist.
    - `status: deprecated` concepts that could adopt `superseded_by` (§5.4).
    - Non-concept `.md` files (`README.md`, `AGENTS.md`, `SKILL.md`) that stay conformant under §3.2 but trigger validator warnings.
    - Unprefixed producer-defined frontmatter keys that lack the `x-<producer>-<name>` collision guarantee (§4.1).
+   - Subdirectory-bundle body links: prefer **file-relative links in Markdown bodies** (`foo.md`, `../tables/orders.md`) and **leading `/` in frontmatter path fields** (`/references/attesters/check.py`) per `okf-generate` Step 4.2–4.3 so body links do not 404 on GitHub's web UI when the bundle lives in a repo subdirectory (e.g. `okf/`).
 
 ---
 
@@ -84,7 +85,7 @@ Audit every discovered language workspace against the **12-point v0.3 readiness 
 9. **Bundle graph edges (§6.4):** Include concept-resolving path fields as directed edges alongside Markdown links.
 10. **Deprecation & `superseded_by` (§5.4):** Parse/follow `superseded_by` and reconcile with any domain-specific replacement edges (e.g., `replacedBy`).
 11. **Attested Computation (§10):** Require `runtime` + `attester` before showing attested; `parameters` require `name` + `type` (`required` defaults `false`); deterministic fenced `# Computation` locator; verdict minimum `{ ok, reason? }`.
-12. **Extensions, schemas, CLI/UI copy, skills & spec-watch hygiene (§4.1, §12.2):** Audit unprefixed custom keys (`relations`, `scheme`, `superseded_by` on custom types, etc.) for `x-` collision risk; check protobuf/API structs for new fields (`superseded_by`, bundle metadata, historical vs. current `verified`); sweep user-facing CLI help text (`cmd/`), web UI components (`web/`), and bundled skills/docs for stale `"OKF v0.2"` / `"0.2"` copy; recommend a lightweight upstream spec-watch manifest (e.g., `<repo>/scripts/upstream-okf.json` pinning `SPEC.md` hash + upstream validator release) as a standard `P2` hygiene item.
+12. **Extensions, schemas, CLI/UI copy, local tool versions, skills & spec-watch hygiene (§4.1, §12.2):** Audit unprefixed custom keys (`relations`, `scheme`, `superseded_by` on custom types, etc.) for `x-` collision risk; check protobuf/API structs for new fields (`superseded_by`, bundle metadata, historical vs. current `verified`); probe installed/pinned CLI versions (`binder --version`, `okf-proto --version`, `Makefile` CI gates); sweep user-facing CLI help text (`cmd/`), web UI components (`web/`), nested `**/README.md` badges, and bundled skills/docs for stale `"OKF v0.2"` / `"0.2"` copy; recommend a lightweight upstream spec-watch manifest (e.g., `<repo>/scripts/upstream-okf.json` pinning `SPEC.md` hash + upstream validator release) as a standard `P2` hygiene item.
 
 Also check **producer write paths** (e.g., `enrich`, `convert`, `ingest`, `apply`): verify whether mechanical edits accidentally bump `generated.at` and invalidate existing human verifications.
 
