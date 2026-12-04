@@ -259,6 +259,19 @@ Quick rules to keep in mind:
 -   Always use `context.Context` for cancellation and deadlines
 -   Pass `ctx` as the **first parameter**
 -   Don't store `context.Context` in structs
+-   **Goroutine lifetimes** ([best-practices#goroutine-lifetimes](https://google.github.io/styleguide/go/best-practices#goroutine-lifetimes)): Every goroutine started inside a function must exit cleanly on **both** `ctx.Done()` *and* normal or error return of the enclosing function. Never block solely on `<-ctx.Done()` or an unclosed channel without a `done` channel (or `errgroup.WithContext`) select case, or early returns will leak goroutines:
+
+```go
+done := make(chan struct{})
+defer close(done)
+go func() {
+    select {
+    case <-ctx.Done():
+        _ = session.Close()
+    case <-done:
+    }
+}()
+```
 
 ## Package Design
 
@@ -306,6 +319,7 @@ t := []string{}
 -   Don't shadow named returns — it causes subtle bugs
 -   `defer` runs at function exit, not scope exit (be careful in loops)
 -   Slices share underlying arrays — copy if needed: `slices.Clone(s)`
+-   **Streaming slice compaction:** In long-lived byte/FIFO accumulators (especially hot loops or real-time audio callbacks), avoid shifting a slice forward with `buf = buf[n:]` — it shrinks slice capacity until `append` repeatedly reallocates. Compact remaining bytes to index 0 (`copy(buf, buf[n:]); buf = buf[:len(buf)-n]`), reset to `buf[:0]` when empty, or use a ring buffer
 -   `nil` maps can be read but panic on write — always `make(map[K]V)`
 -   String iteration yields runes, not bytes — `len(s)` returns byte count, not character count. Use `utf8.RuneCountInString(s)` for rune count
 
