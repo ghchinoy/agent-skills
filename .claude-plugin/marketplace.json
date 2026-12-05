@@ -169,6 +169,15 @@
         "./plugins/lustrous-lit/skills/lustrous-component-author",
         "./plugins/lustrous-lit/skills/lustrous-reviewer"
       ]
+    },
+    {
+      "name": "oscal-compliance",
+      "source": "./plugins/oscal-compliance",
+      "description": "OSCAL compliance-as-code analysis and review suite: assess applications and IaC repositories for NIST OSCAL applicability, map implemented/inherited/customer controls to NIST SP 800-53 and AI RMF, review existing OSCAL documents against spec and usnistgov/oscal-content patterns, and run oscal-cli, compliance-trestle, go-oscal, and lula linters.",
+      "skills": [
+        "./plugins/oscal-compliance/skills/oscal-assess",
+        "./plugins/oscal-compliance/skills/oscal-review"
+      ]
     }
   ]
 }

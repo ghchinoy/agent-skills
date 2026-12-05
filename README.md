@@ -8,7 +8,7 @@ Welcome to the `agent-skills` repository. This repository packages specialized e
 
 ## Available Plugins & Skills
 
-The repository is organized into 17 thematic plugins under `plugins/`:
+The repository is organized into 18 thematic plugins under `plugins/`:
 
 ### 1. 🎤 AI Pop (`plugins/ai-pop`)
 *Virtual music artist production suite: lore planning, audio synthesis, visual design, and web player compilation.*
@@ -107,6 +107,11 @@ The repository is organized into 17 thematic plugins under `plugins/`:
 - **`lustrous-lit`**: Composes accessible, responsive interfaces with `@ghchinoy/lustrous-lit` primitives, `ElementInternals` form controls, top-layer overlays, keyboard shortcuts, icons, and `--lustrous-*` tokens. Includes theming/responsive/framework reference guides, starter templates, and CLI API inspector (`scripts/lookup-lustrous.mjs`).
 - **`lustrous-component-author`**: Extends `LustrousElement` with CSP-safe `--_lustrous-*` CSSOM styling, `ElementInternals` form-associated lifecycles, top-layer Popover/`<dialog>` safeguards, `@lit-labs/ssr` safety, and `forced-colors` + RTL support. Includes engineering pitfall recipes and component scaffolds.
 - **`lustrous-reviewer`**: Audits templates, stylesheets, and custom elements against strict `style-src 'self'` CSP, `--lustrous-*` token validity, registered icon names, overlay/SSR safety, and WCAG 2.1 AA accessibility (`scripts/audit-lustrous.mjs`).
+
+### 18. 📋 OSCAL Compliance (`plugins/oscal-compliance`)
+*OSCAL compliance-as-code analysis and review suite for NIST SP 800-53 Rev 5, NIST AI RMF, and canonical `usnistgov/oscal-content` workflows.*
+- **`oscal-assess`**: Evaluates software applications, cloud services, and IaC repositories for NIST OSCAL applicability, classifies deployment archetypes (Component Definition vs. SSP vs. Assessment Results vs. Catalog/Profile), maps code/IaC/CI tests to NIST SP 800-53 Rev 5 and NIST AI RMF controls with `file:line` evidence, delineates shared-responsibility boundaries, and outputs a phased adoption plan. Includes spec/`usnistgov/oscal-content` index, control-mapping guide, and assessment report template.
+- **`oscal-review`**: Reviews and lints existing NIST OSCAL documents (JSON, YAML, XML) across all 7 models, combining a bundled zero-dependency structural/drift pre-flight linter (`scripts/lint_oscal.py`) with installation and usage playbooks for `oscal-cli`, `compliance-trestle`, `go-oscal`, `lula`, and direct NIST JSON Schema validation.
 
 ---
 
