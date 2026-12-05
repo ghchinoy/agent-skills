@@ -21,6 +21,7 @@ from typing import Any
 OSCAL_ROOT_MODELS = {
     "catalog",
     "profile",
+    "mapping-collection",
     "component-definition",
     "system-security-plan",
     "assessment-plan",

@@ -46,11 +46,13 @@ oscal-cli profile resolve profile.json resolved-catalog.json
 
 ---
 
-## 2. `compliance-trestle` (OSCAL Compass / IBM)
+## 2. `compliance-trestle` & Optional `compliance-trestle-mcp` (OSCAL Compass / IBM)
 
-- **Repository:** [https://github.com/oscal-compass/compliance-trestle](https://github.com/oscal-compass/compliance-trestle)
+- **Repositories:**
+  - CLI/SDK: [https://github.com/oscal-compass/compliance-trestle](https://github.com/oscal-compass/compliance-trestle)
+  - Optional MCP Server + Authoring Skills: [https://github.com/oscal-compass/agentic-agile-authoring](https://github.com/oscal-compass/agentic-agile-authoring)
 - **Best for:** Python repositories, Pydantic-backed OSCAL validation, GitOps Markdown authoring, and CI validation without requiring a JVM.
-- **Prerequisite:** Python 3.9+.
+- **Prerequisite:** Python 3.9+ (or `uv` / `uvx`).
 
 ### Install
 
@@ -63,7 +65,7 @@ python3 -m venv .venv-oscal
 .venv-oscal/bin/pip install compliance-trestle
 ```
 
-### Usage
+### Usage (CLI)
 
 ```bash
 # Validate a single OSCAL file (JSON or YAML)
@@ -75,6 +77,21 @@ trestle validate -f compliance/oscal/component-definition.json -m all
 # Initialize a GitOps workspace and author from Markdown
 trestle init
 trestle import -f NIST_SP-800-53_rev5_catalog.json -o nist_800_53
+```
+
+### Optional MCP Validation (`compliance-trestle-mcp`)
+
+If your agent harness already wires the OSCAL Compass Trestle MCP server (from `.mcp.json` in `oscal-compass/agentic-agile-authoring`), you can invoke `mcp__trestle__trestle_validate` in place of the CLI and treat pass/fail identically (keep MCP strictly optional — never make it a hard prerequisite when CLI `trestle validate` is available):
+
+```json
+{
+  "mcpServers": {
+    "trestle": {
+      "command": "uvx",
+      "args": ["--from", "compliance-trestle-mcp>=1.0.0", "trestle-mcp"]
+    }
+  }
+}
 ```
 
 ---

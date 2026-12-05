@@ -5,14 +5,14 @@ license: Apache-2.0
 compatibility: Works with standard codebase inspection tools; no external runtime dependencies required.
 metadata:
   author: ghchinoy
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # OSCAL Applicability & Readiness Assessor (`oscal-assess`)
 
 Perform an **evidence-backed, read-only OSCAL applicability assessment** of any software repository, cloud deployment, or infrastructure-as-code (IaC) project against the [NIST OSCAL documentation](https://pages.nist.gov/OSCAL/learn/) and [canonical OSCAL content examples](https://github.com/usnistgov/oscal-content).
 
-**Scope boundary:** This skill evaluates *whether* and *how* OSCAL models fit a target project and produces a grounded adoption plan. Do not modify target repository files during an assessment unless the user explicitly asks to execute the resulting plan. To audit or lint existing OSCAL documents, use `oscal-review`.
+**Scope boundary:** This skill evaluates *whether* and *how* OSCAL models fit a target project and produces a grounded adoption plan. Do not modify target repository files during an assessment unless the user explicitly asks to execute the resulting plan. To audit or lint existing OSCAL documents, use `oscal-review`. To **author or generate** OSCAL artifacts (Catalogs from PDFs, Mapping Collections, CSV-driven Component Definitions, Assessments, or POA&Ms), defer to the upstream CNCF OSCAL Compass authoring suite: [`oscal-compass/agentic-agile-authoring`](https://github.com/oscal-compass/agentic-agile-authoring).
 
 ## Reference & Asset Files (Progressive Disclosure)
 

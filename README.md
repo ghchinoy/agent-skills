@@ -109,9 +109,9 @@ The repository is organized into 18 thematic plugins under `plugins/`:
 - **`lustrous-reviewer`**: Audits templates, stylesheets, and custom elements against strict `style-src 'self'` CSP, `--lustrous-*` token validity, registered icon names, overlay/SSR safety, and WCAG 2.1 AA accessibility (`scripts/audit-lustrous.mjs`).
 
 ### 18. 📋 OSCAL Compliance (`plugins/oscal-compliance`)
-*OSCAL compliance-as-code analysis and review suite for NIST SP 800-53 Rev 5, NIST AI RMF, and canonical `usnistgov/oscal-content` workflows.*
+*OSCAL compliance-as-code analysis and review suite for NIST SP 800-53 Rev 5, NIST AI RMF, and canonical `usnistgov/oscal-content` workflows. Complements (and defers OSCAL artifact authoring/generation to) CNCF OSCAL Compass [`oscal-compass/agentic-agile-authoring`](https://github.com/oscal-compass/agentic-agile-authoring).*
 - **`oscal-assess`**: Evaluates software applications, cloud services, and IaC repositories for NIST OSCAL applicability, classifies deployment archetypes (Component Definition vs. SSP vs. Assessment Results vs. Catalog/Profile), maps code/IaC/CI tests to NIST SP 800-53 Rev 5 and NIST AI RMF controls with `file:line` evidence, delineates shared-responsibility boundaries, and outputs a phased adoption plan. Includes spec/`usnistgov/oscal-content` index, control-mapping guide, and assessment report template.
-- **`oscal-review`**: Reviews and lints existing NIST OSCAL documents (JSON, YAML, XML) across all 7 models, combining a bundled zero-dependency structural/drift pre-flight linter (`scripts/lint_oscal.py`) with installation and usage playbooks for `oscal-cli`, `compliance-trestle`, `go-oscal`, `lula`, and direct NIST JSON Schema validation.
+- **`oscal-review`**: Reviews and lints existing NIST OSCAL documents (JSON, YAML, XML) across all models including `mapping-collection`, combining a bundled zero-dependency structural/drift pre-flight linter (`scripts/lint_oscal.py`), prompt-injection input guardrails, and `Control → Rule → Check` traceability checks with installation and usage playbooks for `oscal-cli`, `compliance-trestle` (CLI + optional `compliance-trestle-mcp`), `go-oscal`, `lula`, and direct NIST JSON Schema validation.
 
 ---
 
