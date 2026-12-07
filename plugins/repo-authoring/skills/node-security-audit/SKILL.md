@@ -68,20 +68,35 @@ Consult [Remediation Playbook](references/remediation-playbook.md) for stack-spe
 2. **Update Coupled Guardrail Tests in Lockstep**:
    - When `scripts/audit-repo.mjs` flags coupled test files (such as `site/tests/pins.test.mjs`), update the `PINNED` constant map and any `engines.node` floor assertions in the same change.
    - Distinguish between **real manifest assertions** and **synthetic control fixtures** in test files—only update assertions bound to the live manifest unless the control fixture imports from the manifest.
-3. **Avoid Cross-Device Link (`EXDEV`) & Cross-Platform `node_modules` Clobbering**:
-   - In shared host/container workspaces (where macOS and Linux share a mounted directory), **never overwrite `node_modules` with container-specific native binaries** (`esbuild`, `rollup`, `rolldown`, `oxc`). Use `--package-lock-only` (`npm`) or `--lockfile-only` (`pnpm`) to refresh lockfiles and clear `npm audit` / `pnpm audit` without touching `node_modules`:
+3. **Avoid the `npm/cli#4828` Cross-Platform Lockfile Trap, `node_modules` Clobbering & `EXDEV`**:
+   - Deleting only `package-lock.json` while a host `node_modules/` directory exists (e.g., `darwin-arm64` on macOS, especially on a second pass after adding `"overrides"`) triggers `npm/cli#4828`: npm Arborist seeds the graph from host `node_modules/` and omits sibling-platform `optionalDependencies` like `@rollup/rollup-linux-x64-gnu` and `@esbuild/linux-x64`. Builds pass locally while `linux/amd64` CI or Cloud Build fails during `npm ci && npm run build`.
+   - **Standard single-host checkout** (e.g., macOS targeting Linux CI / containers): delete **both** `node_modules` and `package-lock.json` first:
      ```bash
-     # npm lockfile-only refresh
-     rm -f package-lock.json && npm install --package-lock-only
-
-     # pnpm lockfile-only refresh (preserving v9.0 lockfile format)
-     COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm@10.34.6 install --lockfile-only
+     rm -rf node_modules package-lock.json && npm install
      ```
+   - **Shared host/container mount where `node_modules/` must stay untouched** (where macOS and Linux share a mounted directory, never overwrite `node_modules` with container-specific native binaries such as `esbuild`, `rollup`, `rolldown`, or `oxc`):
+     - Copy `package.json` (and `.npmrc` if present) into a clean temp directory with no `node_modules/`, run `npm install --package-lock-only` there (append `--force` for cross-platform `devDependencies`), copy `package-lock.json` back, and remove the temp directory. Workspace monorepos must also copy each workspace's `package.json` at its matching relative path:
+       ```bash
+       mkdir -p "${TMPDIR:-$HOME/.tmp}"
+       tmp_dir="$(mktemp -d "${TMPDIR:-$HOME/.tmp}/npm-lock.XXXXXX")"
+       cp -f package.json "$tmp_dir/"
+       if [ -f .npmrc ]; then cp -f .npmrc "$tmp_dir/"; fi
+       # Workspace monorepos: also copy each workspace's package.json at its matching relative path.
+       # Append --force when resolving cross-platform devDependencies.
+       (cd "$tmp_dir" && npm install --package-lock-only)
+       cp -f "$tmp_dir/package-lock.json" ./package-lock.json
+       rm -rf "$tmp_dir"
+       ```
+     - For `pnpm` lockfile-only refreshes (preserving v9.0 lockfile format):
+       ```bash
+       COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm@10.34.6 install --lockfile-only
+       ```
    - If a full install or build is required in a container environment where `/tmp` is `tmpfs`, set `TMPDIR` on the home filesystem (`mkdir -p ~/.tmp && export TMPDIR="$HOME/.tmp"`) or build in an isolated `/tmp/opencode/` copy.
 
 ### Step 4: Two-Tier Verification
 
 After applying updates to a subproject:
 1. Verify `npm audit` reports **0 vulnerabilities**.
-2. Run the project build (`npm run build`).
-3. Run fast unit/guardrail tests first (`npm run test:fast` if available), followed by full typechecking and end-to-end tests (`npm test`).
+2. On Rollup, esbuild, Rolldown, or `sharp` stacks targeting `linux/amd64` CI or containers after regenerating `package-lock.json`, verify expected Linux optional native entries remain in `package-lock.json` before pushing (e.g., `grep -q '"node_modules/@rollup/rollup-linux-x64-gnu"' package-lock.json` and `grep -q '"node_modules/@esbuild/linux-x64"' package-lock.json`).
+3. Run the project build (`npm run build`).
+4. Run fast unit/guardrail tests first (`npm run test:fast` if available), followed by full typechecking and end-to-end tests (`npm test`).

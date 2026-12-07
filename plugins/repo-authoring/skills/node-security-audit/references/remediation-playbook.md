@@ -46,22 +46,37 @@ Several repositories enforce strict dependency reproducibility via `tests/pins.t
 2. **Explicit `PINNED` Map**: Update `const PINNED = { ... }` in `tests/pins.test.mjs` to match the new exact versions in `package.json`.
 3. **Leave Control Fixtures Intact**: `pins.test.mjs` includes synthetic control tests (e.g., `pins control: the range detector rejects...` and `duplicate-key control:...`) that use literal version strings like `"7.2.4"` or `"5.9.3"` inside inline JSON strings to test the detector functions themselves. Do not blindly find-and-replace version strings across the entire test file; only update `PINNED` and `engines.node` assertions.
 4. **Clean Lockfile Regeneration**:
-   ```bash
-   # If node_modules is shared across macOS host and Linux container, prefer --package-lock-only:
-   rm -f package-lock.json
-   npm install --package-lock-only
-   npm audit
-
-   # For cross-platform devDependencies (e.g., @tauri-apps/cli-darwin-arm64 on Linux), pass --force:
-   rm -f package-lock.json
-   npm install --package-lock-only --force
-   npm audit
-
-   # For pnpm v9.0 lockfiles, preserve lockfileVersion '9.0' and any license header:
-   COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm@10.34.6 install --lockfile-only
-   pnpm audit
-   ```
-   Confirm `lockfileVersion: 3` (for npm) and that `lock.packages[""].dependencies` matches `package.json`.
+   Deleting only `package-lock.json` while a host `node_modules/` directory exists (e.g., `darwin-arm64` on macOS, especially on a second pass after adding `"overrides"`) hits `npm/cli#4828`: npm Arborist seeds from host `node_modules/` and omits sibling-platform `optionalDependencies` like `@rollup/rollup-linux-x64-gnu` and `@esbuild/linux-x64`, passing locally while breaking `linux/amd64` CI/Cloud Build `npm ci && npm run build`.
+   - **Standard single-host checkout** (e.g., macOS targeting Linux CI / containers) — delete **both** `node_modules` and `package-lock.json` first:
+     ```bash
+     rm -rf node_modules package-lock.json && npm install
+     npm audit
+     ```
+   - **Shared host/container mount where `node_modules/` must stay untouched** — copy `package.json` (and `.npmrc` if present) into a clean temp directory with no `node_modules/`, run `npm install --package-lock-only` there, copy `package-lock.json` back, and remove the temp dir (workspace monorepos must also copy each workspace's `package.json` at its matching relative path):
+     ```bash
+     mkdir -p "${TMPDIR:-$HOME/.tmp}"
+     tmp_dir="$(mktemp -d "${TMPDIR:-$HOME/.tmp}/npm-lock.XXXXXX")"
+     cp -f package.json "$tmp_dir/"
+     if [ -f .npmrc ]; then cp -f .npmrc "$tmp_dir/"; fi
+     # Workspace monorepos: also copy each workspace's package.json at its matching relative path.
+     (cd "$tmp_dir" && npm install --package-lock-only)
+     # For cross-platform devDependencies (e.g., @tauri-apps/cli-darwin-arm64 on Linux), pass --force instead:
+     # (cd "$tmp_dir" && npm install --package-lock-only --force)
+     cp -f "$tmp_dir/package-lock.json" ./package-lock.json
+     rm -rf "$tmp_dir"
+     npm audit
+     ```
+   - **pnpm v9.0 lockfiles** (preserve `lockfileVersion: '9.0'` and any license header):
+     ```bash
+     COREPACK_ENABLE_AUTO_PIN=0 corepack pnpm@10.34.6 install --lockfile-only
+     pnpm audit
+     ```
+   - Confirm `lockfileVersion: 3` (for npm) and that `lock.packages[""].dependencies` matches `package.json`.
+   - On Rollup/esbuild/Rolldown/`sharp` stacks targeting `linux/amd64`, verify expected Linux optional native entries remain in `package-lock.json` before pushing (matching the packages your project uses):
+     ```bash
+     grep -q '"node_modules/@rollup/rollup-linux-x64-gnu"' package-lock.json
+     grep -q '"node_modules/@esbuild/linux-x64"' package-lock.json
+     ```
 
 ---
 
@@ -102,3 +117,5 @@ Several repositories enforce strict dependency reproducibility via `tests/pins.t
     - To prevent monolithic bundles exceeding 500 kB, split `@firebase/firestore` (`vendor-firestore`) separately from `@firebase/app` + `@firebase/auth` (`vendor-firebase`), `lit` (`vendor-lit`), and `marked` (`vendor-marked`).
 11. **Fast Remote Fleet Remediation via Blobless Clones**:
     - When remediating uncloned remote repositories discovered by `scripts/scan-remote-repos.mjs`, clone with `git clone --depth=1 --filter=blob:none` into `/tmp/opencode/remote-audit`, apply lockfile-only fixes, verify `0` vulnerabilities with `scripts/audit-repo.mjs`, push, and remove `/tmp/opencode/remote-audit`.
+12. **Verify Linux Optional Native Entries After Regenerating `package-lock.json` (`npm/cli#4828`)**:
+    - Deleting only `package-lock.json` while a host `node_modules/` remains on disk (e.g., `darwin-arm64` on macOS, especially on a second pass after adding `"overrides"`) causes npm Arborist to seed from host `node_modules/` and omit sibling-platform `optionalDependencies` (`@rollup/rollup-linux-x64-gnu`, `@esbuild/linux-x64`, and equivalent Rolldown or `sharp` Linux packages), passing locally while failing `linux/amd64` CI/Cloud Build `npm ci && npm run build`. Regenerate without an adjacent `node_modules/` (see Section 3, item 4) and check expected entries before pushing (e.g., `grep -q '"node_modules/@rollup/rollup-linux-x64-gnu"' package-lock.json` and `grep -q '"node_modules/@esbuild/linux-x64"' package-lock.json`).

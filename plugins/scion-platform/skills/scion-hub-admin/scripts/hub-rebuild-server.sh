@@ -81,8 +81,8 @@ echo "Scion Hub Server Rebuild & Upgrade — $API_BASE"
 echo "================================================================================"
 
 # Step 1: Pre-flight check
-HEALTH_RESP=$(curl -s -H "Authorization: Bearer $TOKEN" "${API_BASE}/api/v1/health")
-SERVER_VERSION=$(echo "$HEALTH_RESP" | jq -r '.version // "unknown"')
+HEALTH_RESP=$(curl -s "${API_BASE}/healthz")
+SERVER_VERSION=$(echo "$HEALTH_RESP" | jq -r '.scionVersion // .version // "unknown"')
 echo "Current Server Version: $SERVER_VERSION"
 
 # Step 2: Trigger rebuild-server
@@ -147,14 +147,17 @@ done
 # Step 4: Wait for server restart and verify health
 echo "Waiting for Hub service to restart..."
 NEW_VERSION="unknown"
-for i in {1..20}; do
+for i in {1..30}; do
   sleep 3
-  CHECK_RESP=$(curl -s "${API_BASE}/api/v1/health" 2>/dev/null || true)
+  CHECK_RESP=$(curl -s "${API_BASE}/healthz" 2>/dev/null || true)
   if [[ -n "$CHECK_RESP" ]] && echo "$CHECK_RESP" | jq -e . >/dev/null 2>&1; then
-    NEW_VERSION=$(echo "$CHECK_RESP" | jq -r '.version // "unknown"')
-    if [[ "$NEW_VERSION" != "unknown" ]]; then
+    CANDIDATE_VERSION=$(echo "$CHECK_RESP" | jq -r '.scionVersion // .version // "unknown"')
+    UPTIME=$(echo "$CHECK_RESP" | jq -r '.uptime // ""')
+    if [[ "$CANDIDATE_VERSION" != "unknown" ]] && [[ "$CANDIDATE_VERSION" != "$SERVER_VERSION" || "$UPTIME" =~ ^[0-9]+s$ ]]; then
+      NEW_VERSION="$CANDIDATE_VERSION"
       break
     fi
+    NEW_VERSION="$CANDIDATE_VERSION"
   fi
   echo -n "."
 done
