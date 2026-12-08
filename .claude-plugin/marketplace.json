@@ -30,10 +30,11 @@
     {
       "name": "beads-workflow",
       "source": "./plugins/beads-workflow",
-      "description": "Tools and workflows for the beads (bd) Dolt-powered issue tracking ecosystem, including diagnostics, repairs, and plan stress-testing.",
+      "description": "Tools and workflows for the beads (bd) Dolt-powered issue tracking ecosystem, including plan stress-testing, Antigravity /swarm multi-wave orchestration, and Dolt diagnostics and repairs.",
       "skills": [
         "./plugins/beads-workflow/skills/bd-dolt-troubleshooter",
-        "./plugins/beads-workflow/skills/grill-with-beads"
+        "./plugins/beads-workflow/skills/grill-with-beads",
+        "./plugins/beads-workflow/skills/swarm-with-beads"
       ]
     },
     {

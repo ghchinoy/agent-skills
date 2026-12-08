@@ -29,6 +29,7 @@ The repository is organized into 18 thematic plugins under `plugins/`:
 *Tools and workflows for the beads (`bd`) Dolt-powered issue tracking ecosystem.*
 - **`bd-dolt-troubleshooter`**: Diagnoses and repairs `bd` issue-tracker problems (engine-mode mismatches, repo-ID errors, corrupt auto-backups, lock contention, hook-timeout stash-wipes, and schema version skew). Includes diagnostic and repair scripts.
 - **`grill-with-beads`**: Grilling session that challenges your plan, sharpens work breakdown, and updates the `bd` issue tracker inline as decisions crystallise.
+- **`swarm-with-beads`**: Configures, pre-flights, and orchestrates multi-wave Antigravity `/swarm` runs backed by Beads (`bd`) in Dolt server mode, enforcing unsandboxed `zsh`-safe `bd_repo` wrappers, `.beads/` single-writer hygiene, disjoint file ownership, Option A self-closing leaf tasks with a dedicated `verifier` gate, and prompt-timeout recovery. Includes a read-only pre-flight checker (`scripts/preflight_swarm_beads.sh`), drop-in templates (`references/brief-templates.md`), and operational playbooks (`references/operational-playbooks.md`).
 
 ### 4. 📚 Repository Authoring (`plugins/repo-authoring`)
 *Repository management skills for technical writing, arXiv/Syntaxis academic preprints, editorial report artifacts, README generation, changelogs, and commit recaps.*
