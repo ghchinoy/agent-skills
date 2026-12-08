@@ -22,7 +22,8 @@ Rather than duplicating language-specific linting or CVE rules, it:
 
 ## Bundled Resources
 
-- `scripts/detect-stack.mjs` — Zero-dependency Node.js scanner that inspects one or more repositories for languages, manifests (`go.mod`, `package.json`, `pyproject.toml`, `Package.swift`, `*.xcodeproj`, `Cargo.toml`, `Dockerfile`, `.github/workflows`), lockstep version parity, git remote/dirty status, recommended specialist skills, and optional `--outdated` dependency freshness in Markdown or `--json`.
+- `scripts/detect-stack.mjs` — Zero-dependency Node.js scanner that inspects one or more repositories (or monorepo subtrees via `--subprojects-dir` and shared CI folders via `--workflow-dir`) for languages, manifests (`go.mod`, `go.work`, `package.json`, `pyproject.toml`, `requirements*.txt`, `Package.swift`, `*.xcodeproj`, `Cargo.toml`, `Dockerfile`, `.github/workflows`), `uv.lock` package counts and derived `uv`-export provenance headers, lockstep version parity, git remote/dirty status, recommended specialist skills, and optional `--outdated` dependency freshness in Markdown or `--json`.
+- `scripts/detect-stack.test.mjs` — Zero-dependency `node:test` unit suite covering `scripts/detect-stack.mjs`.
 - [Dependency Triage, Readability Filtering & Release Playbook](references/triage-and-release-playbook.md) — P0/P1/P2 upgrade tiers, readability false-positive triage, multi-repo MVS/lockstep release sequencing, and the Before → After scorecard template.
 
 ## Specialist Skill Delegation Matrix
@@ -51,7 +52,16 @@ For ecosystems without a dedicated security skill yet (such as **Python** `pip-a
    ```bash
    ./scripts/detect-stack.mjs /path/to/repo /path/to/companion-repo --outdated --json
    ```
-   Or omit `--json` for a human-readable Markdown summary.
+   Or omit `--json` for a human-readable Markdown summary. For monorepo subproject trees where `.github/workflows` lives at the repository root, use the repeatable `--subprojects-dir` and `--workflow-dir` flags:
+   ```bash
+   ./scripts/detect-stack.mjs \
+     --subprojects-dir /path/to/monorepo/experiments \
+     --workflow-dir /path/to/monorepo/.github/workflows \
+     --outdated --json
+   ```
+   - `--subprojects-dir <path>` discovers immediate subdirectories containing a recognized manifest within `--max-depth` (sorted deterministically; skips hidden directories, `SKIP_DIRS`, manifest-free folders, and already supplied explicit targets).
+   - `--workflow-dir <path>` attaches shared workflow files labeled `source: "shared"` alongside each target's local workflows (`source: "local"`), deduplicated by canonical path, so workflow-based recommendations (`node-security-audit`, `geminicli-github-action-review`) surface on subproject scans.
+   - When a Python subproject lacks a local `.venv/` or `venv/`, `scripts/detect-stack.mjs` skips `pip list --outdated` (never scanning global Python or mutating `uv.lock`), records `hasUvLock` and `uvLockPackageCount` under `manifests.python` and `derivedByUv` and `requirementCount` under `manifests.requirementsMeta`, and includes those notes in `outdated.python[].skipped`. Treat `requirements*.txt` files marked `derivedByUv: true` (exported via `uv export` or `uv pip compile`) as generated outputs: edit `pyproject.toml`, refresh `uv.lock`, and re-export instead of editing them by hand.
 2. **Check Git Hygiene Signals**:
    - Note if `summary.anyBehindRemote` is `true` (must `git fetch && git pull --rebase` before any lockfile edits).
    - Note if `summary.anyDirtyWorktree` is `true` (inspect and preserve unrelated local edits; never blindly run `git add .`).
