@@ -136,9 +136,14 @@ At Coordinator startup, always query live model IDs before adding workers:
 swarm(action="models", all=true)
 ```
 
-Route models by task profile rather than using one model for everything:
-- **Fast, focused model:** Spec-complete leaf packages, schemas, fixtures, straightforward CRUD endpoints, and isolated tests.
-- **Stronger reasoning model:** Coordinator, `verifier`, cross-module wiring, algorithmic work, complex state/UI components, and integration debugging.
+Route models by task profile rather than running every worker on one model:
+- **Fast / workhorse Flash-tier models** (e.g., Gemini 4 Hydrogen, Claude Sonnet): Spec-complete, well-defined leaf packages, schemas, fixtures, straightforward CRUD endpoints, and isolated tests.
+- **Reasoning / Pro-tier models** (e.g., Gemini 4 Carbon/Neon, Claude Opus): Exploratory spikes, architectural trade-offs, cross-module wiring, algorithmic work, complex state/UI components, Coordinator, and `verifier`.
+
+Operational tips:
+- Optionally tag `bd` leaf issues with `model:*` labels during epic planning (`grill-with-beads`) so routing intent lives in the issue graph before `/swarm` launches.
+- Pin models explicitly via `swarm(action="add", ..., model="<id>")`.
+- If a `waiting` worker hits quota or capacity limits mid-run, live-switch it with `swarm(action="model", name="<worker>", model="<new-id>")` to preserve its conversation instead of killing and re-briefing a cold replacement.
 
 ### Step 5: Coordinator Closeout
 
