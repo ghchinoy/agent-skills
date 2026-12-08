@@ -32,6 +32,7 @@ import struct
 import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple, Union
+import zipfile
 
 # ============================================================================
 # 1. Models and Taxonomies (Repurposed from credentio.models)
@@ -158,20 +159,30 @@ def parse_crjson(
 
     spec_version = (
         data.get("spec_version") or
+        data.get("specVersion") or
         val_results.get("spec_version") or
         val_results.get("specVersion")
     )
+    if not spec_version and isinstance(manifests_raw, list) and manifests_raw:
+        first_m = manifests_raw[0] if isinstance(manifests_raw[0], dict) else {}
+        first_vr = first_m.get("validationResults") or first_m.get("validation_results") or {}
+        first_claim = first_m.get("claim.v2") or first_m.get("claim") or {}
+        if isinstance(first_vr, dict):
+            spec_version = first_vr.get("specVersion") or first_vr.get("spec_version")
+        if not spec_version and isinstance(first_claim, dict):
+            spec_version = first_claim.get("specVersion") or first_claim.get("spec_version")
     media_type = media_type or data.get("media_type") or val_results.get("media_type")
 
     manifest_objs: List[Manifest] = []
 
     for m in manifests_raw:
         label = m.get("label", "urn:c2pa:manifest")
-        title = m.get("title")
         fmt = m.get("format")
+        is_update_manifest = bool(m.get("is_update_manifest", m.get("isUpdateManifest", False)))
 
         # Claim resolution: claim, claim.v2, or root level
         claim = m.get("claim", {}) or m.get("claim.v2", {})
+        title = m.get("title") or (claim.get("dc:title") or claim.get("title") if isinstance(claim, dict) else None)
 
         # Generator resolution
         generator = None
@@ -186,7 +197,21 @@ def parse_crjson(
             generator = claim.get("claim_generator") or claim.get("claimGenerator")
 
         # Signature resolution
-        sig_info = claim.get("signature_info", {}) or claim.get("signatureInfo", {})
+        sig_info = next(
+            (
+                cand
+                for cand in (
+                    claim.get("signature_info"),
+                    claim.get("signatureInfo"),
+                    m.get("signature_info"),
+                    m.get("signatureInfo"),
+                    claim.get("signature"),
+                    m.get("signature"),
+                )
+                if isinstance(cand, dict)
+            ),
+            {},
+        )
         issuer = sig_info.get("issuer")
         if isinstance(issuer, dict):
             issuer = issuer.get("CN") or issuer.get("commonName")
@@ -291,7 +316,25 @@ def parse_crjson(
             if isinstance(s, dict):
                 code = s.get("code", "")
                 explanation = s.get("explanation")
-                sev = Severity.ERROR if ("invalid" in code.lower() or "mismatch" in code.lower() or "error" in code.lower()) else Severity.INFO
+                lowered_code = code.lower()
+                is_err = any(
+                    kw in lowered_code
+                    for kw in (
+                        "not",
+                        "invalid",
+                        "mismatch",
+                        "missing",
+                        "untrusted",
+                        "unsupported",
+                        "malformed",
+                        "revoked",
+                        "expired",
+                        "rejected",
+                        "fail",
+                        "error",
+                    )
+                )
+                sev = Severity.ERROR if is_err else Severity.INFO
                 status_list.append(ValidationStatus(code=code, explanation=explanation, severity=sev))
 
         # Check v2 validationResults
@@ -312,7 +355,7 @@ def parse_crjson(
             title=title,
             format=fmt,
             claim_generator=generator,
-            is_update_manifest=False,
+            is_update_manifest=is_update_manifest,
             signature=sig_obj,
             assertions=assertions_list,
             validation_statuses=status_list,
@@ -341,9 +384,11 @@ def parse_crjson(
 # 3. Media Sniffing & Pure-Python Container Inspection Fallback
 # ============================================================================
 
-def sniff_media_type(header: bytes) -> Optional[str]:
-    """Sniffs standard MIME types from initial file magic bytes."""
+def sniff_media_type(header: bytes, path: Optional[Path] = None) -> Optional[str]:
+    """Sniffs standard MIME types from initial file magic bytes (and OOXML ZIP entries)."""
     if len(header) >= 3 and header[:3] == b"ID3":
+        return "audio/mpeg"
+    if len(header) >= 2 and header[0] == 0xFF and (header[1] & 0xE6) == 0xE2 and (header[1] & 0x18) != 0x08:
         return "audio/mpeg"
     if len(header) >= 4 and header[:4] == b"fLaC":
         return "audio/flac"
@@ -355,6 +400,24 @@ def sniff_media_type(header: bytes) -> Optional[str]:
         return "image/gif"
     if len(header) >= 4 and header[:4] == b"%PDF":
         return "application/pdf"
+    if len(header) >= 4 and header[:4] in (b"II*\x00", b"MM\x00*"):
+        if path is not None and path.suffix.lower() == ".dng":
+            return "image/x-adobe-dng"
+        return "image/tiff"
+    if len(header) >= 4 and header[:4] == b"PK\x03\x04":
+        if path is not None:
+            try:
+                with zipfile.ZipFile(path, "r") as zf:
+                    names = zf.namelist()[:512]
+                    if any(n.startswith("word/") for n in names):
+                        return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    if any(n.startswith("ppt/") for n in names):
+                        return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    if any(n.startswith("xl/") for n in names):
+                        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            except Exception:
+                pass
+        return "application/zip"
     if len(header) >= 12 and header[:4] == b"RIFF":
         form = header[8:12]
         if form == b"WAVE":
@@ -371,6 +434,8 @@ def sniff_media_type(header: bytes) -> Optional[str]:
             return "image/heic"
         if brand == b"M4A ":
             return "audio/mp4"
+        if brand == b"qt  ":
+            return "video/quicktime"
         return "video/mp4"
     return None
 
@@ -403,7 +468,7 @@ def inspect_media_fallback(path: Path) -> ProvenanceReport:
     try:
         with open(path, "rb") as f:
             header = f.read(64)
-            media_type = sniff_media_type(header)
+            media_type = sniff_media_type(header, path=path)
             f.seek(0)
             data = f.read()
     except Exception as e:

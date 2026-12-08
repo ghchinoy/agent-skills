@@ -13,7 +13,7 @@ The `c2pa-inspector` plugin enables autonomous agents and command-line developer
 ### Key Capabilities
 
 - **Single and Multi-Asset Auditing:** Inspect single files, explicit lists of paths, or entire directory trees recursively.
-- **Dual-Engine Execution:** Uses native Google Credentio C-ABI via CFFI for complete cryptographic trust validation when available, paired with a zero-dependency pure-Python media container and JUMBF parser fallback.
+- **Dual-Engine Execution:** Uses native Google Credentio C-ABI (`v0.3.0`) via CFFI for complete cryptographic trust validation (including C2PA 2.2/2.4/2.5 and post-quantum `ML-DSA-44/65/87` COSE signatures) when available, paired with a zero-dependency pure-Python media container and JUMBF parser fallback.
 - **AI Provenance and Training Consent:** Detects generative AI attribution (`trainedAlgorithmicMedia`), generative model prompts and metadata, and training/mining restrictions (`c2pa.ai_generative_training`, `cawg.data_mining`).
 - **Agent-Ready JSON:** Generates structured JSON output optimized for tool-calling agents and automated evaluation pipelines.
 - **Specification Conformance:** Fully conforms to the Agent Plugins v1.0.0 Specification and Agent Skills Specification.
@@ -83,10 +83,14 @@ python3 skills/c2pa-inspect/scripts/inspect_c2pa.py --dir ./assets --filter unsi
 |---|---|---|
 | JPEG | `.jpg`, `.jpeg` | APP11 marker (`0xFFEB`) JUMBF superbox |
 | PNG | `.png` | `caPt` / `caPI` chunk |
-| WebP | `.webp` | RIFF `JUMB` chunk |
+| GIF | `.gif` | Application extension / JUMBF superbox |
+| TIFF / DNG | `.tif`, `.tiff`, `.dng` | TIFF header / DNG tag inspection |
+| WebP | `.webp` | RIFF `JUMB` / `C2PA` chunk |
 | AVIF / HEIC | `.avif`, `.heic` | ISOBMFF `ftyp` and `c2pa` / `uuid` box |
 | MP4 / MOV | `.mp4`, `.mov` | ISOBMFF `moov` / `uuid` box |
-| Audio | `.mp3`, `.wav`, `.flac`, `.m4a` | ID3, RIFF `JUMB`, or container boxes |
+| Audio | `.mp3`, `.wav`, `.flac`, `.m4a` | ID3v2 / MPEG sync, RIFF `C2PA`, or container boxes |
+| PDF | `.pdf` | Embedded file stream / JUMBF manifest store |
+| OOXML Office | `.docx`, `.pptx`, `.xlsx` | ZIP Central Directory (`word/`, `ppt/`, `xl/`) + C2PA entry |
 | Manifest | `.c2pa` | Standalone C2PA manifest store |
 
 ---

@@ -2,10 +2,10 @@
 name: c2pa-inspect
 description: Inspect single media assets, batches, or directories for C2PA Content Credentials, digital signatures, claim generators, assertions, AI attribution, and tampering status. Use when auditing media provenance, verifying image/video authenticity, checking for generative AI or training-mining flags, or generating C2PA inspection reports.
 license: Apache-2.0
-compatibility: Requires python3 (3.9+). Optional native libcredentio_c for cryptographic verification.
+compatibility: Requires python3 (3.10+). Optional native libcredentio_c (v0.3.0+) for full cryptographic verification.
 metadata:
   author: ghchinoy
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # C2PA Inspect (`c2pa-inspect`)
@@ -121,7 +121,7 @@ python3 scripts/inspect_c2pa.py --dir ./media --recursive --filter ai-only
 
 The inspector employs a resilient dual-engine architecture:
 
-1. **Native Google Credentio C-ABI Engine:**
-   When `libcredentio_c.so` (Linux) or `libcredentio_c.dylib` (macOS) is available, the script loads it via CFFI to run complete cryptographic validation of claims, X.509 certificate chains, RFC 3161 timestamps, and asset byte hashes.
+1. **Native Google Credentio C-ABI Engine (`libcredentio_c` v0.3.0+):**
+   When `libcredentio_c.so` (Linux) or `libcredentio_c.dylib` (macOS) is available (via `scripts/fetch_native_lib.sh`), the script loads it via CFFI to run complete cryptographic validation of C2PA 2.2/2.4/2.5 claims, RSA/ECDSA/EdDSA and post-quantum `ML-DSA-44/65/87` COSE signatures, X.509 certificate chains, RFC 3161 timestamps, and container detection via `CreateCoreMediaTypeAssessor()` (JPEG, PNG, GIF, TIFF/DNG, WebP, AVIF, HEIC, MP4, MOV, MP3, FLAC, WAV, PDF, and OOXML `.docx`/`.pptx`/`.xlsx`).
 2. **Pure-Python Credentio Container Inspector:**
-   When the native library is not compiled or installed, the script performs pure-Python format sniffing and container box parsing (JPEG APP11 JUMBF, PNG `caPt`/`caPI`, MP4/MOV `uuid`/`c2pa`, WebP `JUMB`, `.c2pa`). It extracts manifest claims, generators, assertions, and AI flags with zero external compiled dependencies.
+   When the native library is not compiled or installed, the script performs pure-Python format sniffing (including TIFF/DNG and OOXML) and container box parsing (JPEG APP11 JUMBF, PNG `caPt`/`caPI`, MP4/MOV `uuid`/`c2pa`, WebP `JUMB`, `.c2pa`). It extracts manifest claims, generators, assertions, and AI flags with zero external compiled dependencies.
