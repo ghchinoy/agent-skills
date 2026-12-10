@@ -47,7 +47,7 @@ Built on [Google Credentio](https://mediaprovenance.googlesource.com/credentio/)
 
 For cryptographic verification (instead of unverified heuristic fallback), install **either**:
 
-1. **`credentialctl` (Recommended — includes validation, folder scan, signing, and test PKI):**
+1. **`credentialctl` (recommended: includes validation, folder scan, signing, and test PKI):**
    ```bash
    brew install ghchinoy/tap/credentialctl
    credentialctl version --json
@@ -145,7 +145,7 @@ python3 scripts/inspect_c2pa.py --dir ./media --recursive --filter ai-only
 
 ### 6. Custom Trust Anchors
 
-To verify signatures against explicit Claim Signer or TSA trust anchors, supply PEM files (uses `libcredentio_c` directly because `credentialctl` v0.3.0 only exposes `--skip-trust-checks`):
+To verify signatures against explicit Claim Signer or TSA trust anchors, supply PEM files. When `credentialctl v0.3.1+` is installed, `inspect_c2pa.py` passes `--claim-signer-trust` and `--tsa-trust` directly to `credentialctl`; on `credentialctl v0.3.0` or earlier, `--engine auto` falls back seamlessly to native `libcredentio_c`:
 
 ```bash
 python3 scripts/inspect_c2pa.py --require-native \
@@ -190,7 +190,7 @@ credentialctl sign artwork.png -o artwork_signed.png \
 The inspector employs a tri-tier engine cascade (controllable via `--engine auto|credentialctl|native|fallback`):
 
 1. **`credentialctl` CLI (`credentialctl_cli`):**
-   Used automatically when `credentialctl` is on `PATH` (or via `CREDENTIALCTL_PATH`) and no custom trust PEM files are supplied. Invokes `credentialctl validate --raw` powered by `ghchinoy/credentio-contributions/go` (`v0.3.0`) and `libcredentio_c` for complete cryptographic verification of C2PA 2.2/2.4/2.5 manifests, RSA/ECDSA/EdDSA and post-quantum `ML-DSA-44/65/87` COSE signatures, X.509 chains, and RFC 3161 timestamps.
+   Used automatically when `credentialctl` is on `PATH` (or via `CREDENTIALCTL_PATH`). Invokes `credentialctl validate --raw` (forwarding `--claim-signer-trust` and `--tsa-trust` on `credentialctl v0.3.1+`) powered by `ghchinoy/credentio-contributions/go` and `libcredentio_c` for complete cryptographic verification of C2PA 2.2/2.4/2.5 manifests, RSA/ECDSA/EdDSA and post-quantum `ML-DSA-44/65/87` COSE signatures, X.509 chains, and RFC 3161 timestamps.
 2. **Native Google Credentio C-ABI Engine via stdlib `ctypes` (`credentio_native_c`):**
    Loads `libcredentio_c.so` (Linux) or `libcredentio_c.dylib` (macOS) via Python's built-in `ctypes` with **zero pip dependencies**. Searches `CREDENTIO_LIB_PATH`, `skills/c2pa-inspect/lib/` (populated by `scripts/fetch_native_lib.sh`), installed `credentio` wheels, Homebrew `credentialctl` lib directories, and standard system library paths. Supports custom `--claim-signer-trust` and `--tsa-trust` PEM anchors and `CreateCoreMediaTypeAssessor()` format detection (JPEG, PNG, GIF, TIFF/DNG, WebP, AVIF, HEIC, MP4, MOV, MP3, FLAC, WAV, PDF, and OOXML `.docx`/`.pptx`/`.xlsx`).
 3. **Pure-Python Container Heuristic Scanner (`credentio_fallback`):**

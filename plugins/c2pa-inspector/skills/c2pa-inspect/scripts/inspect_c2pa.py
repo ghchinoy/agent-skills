@@ -17,7 +17,7 @@
 
 Built on Google Credentio data models and C-ABI (ghchinoy/credentio-contributions),
 supporting:
-  1. `credentialctl` CLI (when installed on PATH and no custom trust PEMs passed)
+  1. `credentialctl` CLI (when installed on PATH; supports trust PEMs on v0.3.1+)
   2. Native `libcredentio_c` C-ABI loaded via Python stdlib `ctypes` (zero pip deps)
   3. Pure-Python container heuristic scanner (reports UNVERIFIED, never SIGNED)
 """
@@ -39,6 +39,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any, Dict, List, Optional, Tuple, Union
 import zipfile
@@ -186,6 +187,15 @@ def is_ai_attributed(manifest: Optional[Manifest]) -> bool:
 # 2. Schema-Resilient Parser (Handles C2PA v1, v2, camelCase, snake_case)
 # ============================================================================
 
+def _clean_generator_version(ver: Optional[str]) -> Optional[str]:
+    if not ver or not isinstance(ver, str):
+        return ver
+    parts = ver.split(":")
+    if len(parts) == 2 and parts[0] and parts[0] == parts[1]:
+        return parts[0]
+    return ver
+
+
 def _parse_single_assertion(
     a_label: str,
     a_data: Any,
@@ -319,9 +329,11 @@ def parse_crjson(
         if isinstance(gen_info, list) and gen_info:
             first_gen = gen_info[0]
             if isinstance(first_gen, dict):
-                generator = f"{first_gen.get('name', '')} {first_gen.get('version', '')}".strip()
+                ver = _clean_generator_version(first_gen.get("version")) or ""
+                generator = f"{first_gen.get('name', '')} {ver}".strip()
         elif isinstance(gen_info, dict):
-            generator = f"{gen_info.get('name', '')} {gen_info.get('version', '')}".strip()
+            ver = _clean_generator_version(gen_info.get("version")) or ""
+            generator = f"{gen_info.get('name', '')} {ver}".strip()
         if not generator:
             generator = claim.get("claim_generator") or claim.get("claimGenerator")
 
@@ -419,36 +431,40 @@ def parse_crjson(
                 sev = Severity.ERROR if is_err else Severity.INFO
                 status_list.append(ValidationStatus(code=code, explanation=explanation, severity=sev))
 
-        # Check v2 validationResults
+        # Check v2 validationResults (supports both flat and nested activeManifest layouts)
         v2_results = m.get("validationResults", {}) or val_results
         if isinstance(v2_results, dict):
-            for item in v2_results.get("failure", []):
-                if isinstance(item, dict):
-                    status_list.append(
-                        ValidationStatus(
-                            code=item.get("code", ""),
-                            explanation=item.get("explanation"),
-                            severity=Severity.ERROR,
+            vr_sources = [v2_results]
+            if isinstance(v2_results.get("activeManifest"), dict):
+                vr_sources.append(v2_results["activeManifest"])
+            for vr_src in vr_sources:
+                for item in vr_src.get("failure", []):
+                    if isinstance(item, dict):
+                        status_list.append(
+                            ValidationStatus(
+                                code=item.get("code", ""),
+                                explanation=item.get("explanation"),
+                                severity=Severity.ERROR,
+                            )
                         )
-                    )
-            for item in v2_results.get("success", []):
-                if isinstance(item, dict):
-                    status_list.append(
-                        ValidationStatus(
-                            code=item.get("code", ""),
-                            explanation=item.get("explanation"),
-                            severity=Severity.INFO,
+                for item in vr_src.get("success", []):
+                    if isinstance(item, dict):
+                        status_list.append(
+                            ValidationStatus(
+                                code=item.get("code", ""),
+                                explanation=item.get("explanation"),
+                                severity=Severity.INFO,
+                            )
                         )
-                    )
-            for item in v2_results.get("informational", []):
-                if isinstance(item, dict):
-                    status_list.append(
-                        ValidationStatus(
-                            code=item.get("code", ""),
-                            explanation=item.get("explanation"),
-                            severity=Severity.INFO,
+                for item in vr_src.get("informational", []):
+                    if isinstance(item, dict):
+                        status_list.append(
+                            ValidationStatus(
+                                code=item.get("code", ""),
+                                explanation=item.get("explanation"),
+                                severity=Severity.INFO,
+                            )
                         )
-                    )
 
         manifest_objs.append(
             Manifest(
@@ -811,6 +827,9 @@ class CredentialctlInitError(RuntimeError):
     """Raised when credentialctl binary cannot start or load libcredentio_c."""
 
 
+_credentialctl_trust_support_cache: Dict[str, bool] = {}
+
+
 def find_credentialctl() -> Optional[str]:
     """Locates the credentialctl binary via CREDENTIALCTL_PATH or PATH."""
     env_bin = os.environ.get("CREDENTIALCTL_PATH")
@@ -819,11 +838,33 @@ def find_credentialctl() -> Optional[str]:
     return shutil.which("credentialctl")
 
 
+def credentialctl_supports_trust_flags(credentialctl_bin: str) -> bool:
+    """Probes whether the installed credentialctl binary supports trust PEM flags (v0.3.1+)."""
+    cached = _credentialctl_trust_support_cache.get(credentialctl_bin)
+    if cached is not None:
+        return cached
+    try:
+        proc = subprocess.run(
+            [credentialctl_bin, "validate", "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        help_text = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+        supported = "--claim-signer-trust" in help_text and "--tsa-trust" in help_text
+    except OSError:
+        supported = False
+    _credentialctl_trust_support_cache[credentialctl_bin] = supported
+    return supported
+
+
 def inspect_with_credentialctl(
     file_path: Path,
     credentialctl_bin: str,
     media_type: Optional[str] = None,
     skip_trust: bool = True,
+    claim_signer_trust_path: Optional[Path] = None,
+    tsa_trust_path: Optional[Path] = None,
 ) -> ProvenanceReport:
     """Validates a single asset via `credentialctl validate --raw`."""
     resolved = file_path.resolve()
@@ -846,6 +887,10 @@ def inspect_with_credentialctl(
     ]
     if media_type:
         cmd.extend(["--media-type", media_type])
+    if claim_signer_trust_path:
+        cmd.extend(["--claim-signer-trust", str(claim_signer_trust_path.resolve())])
+    if tsa_trust_path:
+        cmd.extend(["--tsa-trust", str(tsa_trust_path.resolve())])
 
     t0 = time.perf_counter()
     try:
@@ -1152,22 +1197,28 @@ def inspect_files(
     skip_trust: bool = True,
     engine: str = "auto",
     require_native: bool = False,
+    claim_signer_trust_path: Optional[Path] = None,
+    tsa_trust_path: Optional[Path] = None,
 ) -> List[ProvenanceReport]:
     """Inspects a batch of assets across the tri-tier engine hierarchy."""
-    has_custom_trust = bool(claim_signer_pem or tsa_pem)
+    has_custom_trust = bool(claim_signer_pem or tsa_pem or claim_signer_trust_path or tsa_trust_path)
     credentialctl_bin = find_credentialctl() if engine in ("auto", "credentialctl") else None
     native_loaded = _load_native_lib() if engine in ("auto", "native") else None
 
+    credentialctl_can_trust = bool(
+        credentialctl_bin and (not has_custom_trust or credentialctl_supports_trust_flags(credentialctl_bin))
+    )
+
     if engine == "credentialctl":
-        if has_custom_trust:
-            raise NativeEngineUnavailableError(
-                "credentialctl does not yet support --claim-signer-trust or --tsa-trust PEM flags. "
-                "Use --engine native (with libcredentio_c) for custom trust anchors."
-            )
         if not credentialctl_bin:
             raise NativeEngineUnavailableError(
                 "credentialctl binary not found on PATH. "
                 "Install with: brew install ghchinoy/tap/credentialctl"
+            )
+        if has_custom_trust and not credentialctl_can_trust:
+            raise NativeEngineUnavailableError(
+                "Installed credentialctl does not support --claim-signer-trust or --tsa-trust PEM flags "
+                "(requires credentialctl v0.3.1+). Upgrade credentialctl or use --engine native."
             )
 
     if engine == "native" and not native_loaded:
@@ -1178,7 +1229,7 @@ def inspect_files(
 
     # Determine whether any binary (non-.json) files need native verification.
     needs_binary_engine = any(p.suffix.lower() != ".json" for p in files)
-    use_credentialctl = bool(credentialctl_bin and not has_custom_trust and engine in ("auto", "credentialctl"))
+    use_credentialctl = bool(credentialctl_can_trust and engine in ("auto", "credentialctl"))
     use_native_ctypes = bool(native_loaded and (engine == "native" or (engine == "auto" and not use_credentialctl)))
 
     if require_native and needs_binary_engine:
@@ -1189,12 +1240,34 @@ def inspect_files(
                 "(brew install ghchinoy/tap/credentialctl) or run scripts/fetch_native_lib.sh."
             )
 
-    if engine == "auto" and has_custom_trust and credentialctl_bin and not native_loaded and needs_binary_engine:
+    if engine == "auto" and has_custom_trust and credentialctl_bin and not credentialctl_can_trust and not native_loaded and needs_binary_engine:
         print(
-            "Warning: Custom trust PEM anchors require libcredentio_c (credentialctl does not accept "
-            "custom PEM flags yet), and libcredentio_c was not found.",
+            "Warning: Installed credentialctl does not support custom trust PEM flags (requires v0.3.1+), "
+            "and libcredentio_c was not found.",
             file=sys.stderr,
         )
+
+    # Materialize temporary PEM files if caller supplied raw PEM strings without file paths for credentialctl.
+    temp_trust_dir: Optional[tempfile.TemporaryDirectory[str]] = None
+    effective_claim_path = claim_signer_trust_path
+    effective_tsa_path = tsa_trust_path
+    if use_credentialctl and has_custom_trust:
+        if (claim_signer_pem and not effective_claim_path) or (tsa_pem and not effective_tsa_path):
+            temp_trust_dir = tempfile.TemporaryDirectory(prefix="c2pa-trust-")
+            if claim_signer_pem and not effective_claim_path:
+                effective_claim_path = Path(temp_trust_dir.name) / "claim_signer_trust.pem"
+                effective_claim_path.write_text(claim_signer_pem, encoding="utf-8")
+            if tsa_pem and not effective_tsa_path:
+                effective_tsa_path = Path(temp_trust_dir.name) / "tsa_trust.pem"
+                effective_tsa_path.write_text(tsa_pem, encoding="utf-8")
+
+    # Populate in-memory PEMs if caller supplied paths only and falls through to Tier-2 ctypes.
+    effective_claim_pem = claim_signer_pem
+    effective_tsa_pem = tsa_pem
+    if effective_claim_pem is None and claim_signer_trust_path is not None:
+        effective_claim_pem = claim_signer_trust_path.read_text(encoding="utf-8")
+    if effective_tsa_pem is None and tsa_trust_path is not None:
+        effective_tsa_pem = tsa_trust_path.read_text(encoding="utf-8")
 
     warned_fallback = False
     reports: List[ProvenanceReport] = []
@@ -1229,6 +1302,8 @@ def inspect_files(
                             credentialctl_bin=credentialctl_bin,
                             media_type=media_type,
                             skip_trust=skip_trust,
+                            claim_signer_trust_path=effective_claim_path,
+                            tsa_trust_path=effective_tsa_path,
                         )
                     )
                     continue
@@ -1257,8 +1332,8 @@ def inspect_files(
                         native_validator = CtypesNativeValidator(
                             lib=lib,
                             version_str=ver,
-                            claim_signer_trust_pem=claim_signer_pem,
-                            tsa_trust_pem=tsa_pem,
+                            claim_signer_trust_pem=effective_claim_pem,
+                            tsa_trust_pem=effective_tsa_pem,
                             skip_trust_checks=skip_trust,
                         )
                     reports.append(native_validator.validate_file(file_path, media_type=media_type))
@@ -1294,6 +1369,8 @@ def inspect_files(
     finally:
         if native_validator is not None:
             native_validator.close()
+        if temp_trust_dir is not None:
+            temp_trust_dir.cleanup()
 
     return reports
 
@@ -1306,6 +1383,8 @@ def inspect_file(
     skip_trust: bool = True,
     engine: str = "auto",
     require_native: bool = False,
+    claim_signer_trust_path: Optional[Path] = None,
+    tsa_trust_path: Optional[Path] = None,
 ) -> ProvenanceReport:
     """Inspects a single asset using the tri-tier engine hierarchy."""
     return inspect_files(
@@ -1316,6 +1395,8 @@ def inspect_file(
         skip_trust=skip_trust,
         engine=engine,
         require_native=require_native,
+        claim_signer_trust_path=claim_signer_trust_path,
+        tsa_trust_path=tsa_trust_path,
     )[0]
 
 
@@ -1604,6 +1685,8 @@ def main(args: Optional[List[str]] = None) -> int:
             skip_trust=skip_trust,
             engine=parsed.engine,
             require_native=parsed.require_native,
+            claim_signer_trust_path=parsed.claim_signer_trust,
+            tsa_trust_path=parsed.tsa_trust,
         )
     except NativeEngineUnavailableError as exc:
         print(f"Error: {exc}", file=sys.stderr)

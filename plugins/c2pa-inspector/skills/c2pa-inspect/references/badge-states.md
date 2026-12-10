@@ -36,7 +36,7 @@ A media asset evaluated for C2PA provenance resolves to one of four badge states
 - **Criteria:** The claim signature verifies against the signing certificate, the media byte hash matches the manifest assertion, and no fatal validation errors exist.
 - **Exit Code:** `0`
 
-### 2. `UNVERIFIED` (Heuristic Container Match Only — Not Cryptographically Verified)
+### 2. `UNVERIFIED` (Heuristic Container Match Only, Not Cryptographically Verified)
 - **Description:** The pure-Python heuristic fallback detected C2PA container structures (e.g. JPEG APP11 JUMBF, PNG `caBX`/`caPt`/`caPI`, RIFF `JUMB`/`C2PA`, ISOBMFF C2PA UUID, or OOXML C2PA ZIP entries), **without** verifying signatures, certificate chains, or byte hashes.
 - **Criteria:** Neither `credentialctl` nor `libcredentio_c` was available (or `--engine fallback` was explicitly requested). The pure-Python fallback **never** reports `SIGNED`.
 - **Exit Code:** `1` (on single-asset scans or under `--filter signed`; `0` on broad multi-file informational scans). Pass `--require-native` to fail with exit code `3` instead of falling back.
@@ -47,7 +47,7 @@ A media asset evaluated for C2PA provenance resolves to one of four badge states
 - **Exit Code:** `1` (on single-asset scans or under `--filter signed`; `0` on broad multi-file informational scans)
 
 ### 4. `INVALID` (Validation Failure, Tampering, or Engine Error)
-- **Description:** The media asset contains C2PA metadata that failed validation, or the native engine reported a processing/I/O/format error.
+- **Description:** The media asset contains C2PA metadata that failed validation, or the native engine reported a processing, I/O, or format error.
 - **Criteria:** Triggered by any fatal error, such as a hash mismatch (file altered after signing), invalid signature, expired/revoked/untrusted certificate (when trust checks are enforced), corrupted JUMBF block, or non-`CR_STATUS_NO_CREDENTIALS` native status codes (`CR_STATUS_INVALID_ARGUMENT`, `CR_STATUS_IO_ERROR`, `CR_STATUS_INTERNAL_ERROR`, `CR_STATUS_UNSUPPORTED_FORMAT`).
 - **Exit Code:** `2`
 
@@ -77,4 +77,4 @@ Google Credentio supports two independent trust anchor sets:
 
 When evaluating files in testing or development environments without local root certificates, `--skip-trust-checks` (the default when no trust PEMs are supplied) verifies signature mathematics and hash integrity without failing on unknown certificate authorities.
 
-> **Engine note:** `credentialctl` (`v0.3.0`) currently exposes `--skip-trust-checks` but not custom trust PEM flags. When `--claim-signer-trust` or `--tsa-trust` is passed to `inspect_c2pa.py` in `--engine auto` mode, it automatically routes directly to native `libcredentio_c` (via stdlib `ctypes`).
+> **Engine note:** `credentialctl v0.3.1+` supports `--claim-signer-trust` and `--tsa-trust` directly. When an older `credentialctl` (`v0.3.0` or earlier) is installed and custom trust PEM flags are passed to `inspect_c2pa.py` in `--engine auto` mode, the dispatcher routes automatically to native `libcredentio_c` (via stdlib `ctypes`).

@@ -1,6 +1,6 @@
 # C2PA Inspector Plugin (`c2pa-inspector`)
 
-An [Agent Plugins v1.0.0](https://github.com/agentplugins/agent-plugins-spec) package providing comprehensive C2PA (Coalition for Content Provenance and Authenticity) Content Credentials inspection, verification, and batch auditing capabilities for AI agents and developers.
+An [Agent Plugins v1.0.0](https://github.com/agentplugins/agent-plugins-spec) package providing C2PA (Coalition for Content Provenance and Authenticity) Content Credentials inspection, cryptographic verification, and batch auditing for AI agents and developers.
 
 > **Disclaimer:** This project is an open-source community contribution and is not an officially supported Google product.
 
@@ -8,18 +8,18 @@ An [Agent Plugins v1.0.0](https://github.com/agentplugins/agent-plugins-spec) pa
 
 ## Overview
 
-The `c2pa-inspector` plugin enables autonomous agents and command-line developers to inspect media assets (images, videos, audio, and documents) for embedded C2PA provenance metadata. Built on [Google Credentio](https://mediaprovenance.googlesource.com/credentio/) via [`ghchinoy/credentio-contributions`](https://github.com/ghchinoy/credentio-contributions) and [`ghchinoy/credentialctl`](https://github.com/ghchinoy/credentialctl), it audits cryptographic assertions, claim generators, signing certificates, and AI generation/training flags.
+The `c2pa-inspector` plugin enables autonomous agents and command-line developers to inspect media assets (images, videos, audio, and documents) for embedded C2PA provenance metadata. Built on [Google Credentio](https://mediaprovenance.googlesource.com/credentio/) via [`ghchinoy/credentio-contributions`](https://github.com/ghchinoy/credentio-contributions) and [`ghchinoy/credentialctl`](https://github.com/ghchinoy/credentialctl), it audits cryptographic assertions, claim generators, signing certificates, and AI generation or training flags.
 
 ### Key Capabilities
 
 - **Single and Multi-Asset Auditing:** Inspect single files, explicit lists of paths, or entire directory trees recursively.
 - **Tri-Tier Engine Cascade:**
-  1. **`credentialctl` CLI** (`v0.3.0+`) when installed on `PATH` (also unlocks local PKI generation via `keygen` and in-process C2PA `sign`).
-  2. **Native Google Credentio C-ABI (`libcredentio_c` `v0.3.0+`) via Python stdlib `ctypes`** — zero pip dependencies, complete cryptographic validation (C2PA 2.2/2.4/2.5, RSA/ECDSA/EdDSA, post-quantum `ML-DSA-44/65/87`, custom PEM trust anchors).
-  3. **Pure-Python Heuristic Fallback** — format-scoped container inspection (JPEG APP11, PNG `caBX`/`caPt`/`caPI`, RIFF `JUMB`/`C2PA`, ISOBMFF UUID, OOXML ZIP entries) that honestly reports **`UNVERIFIED`** instead of `SIGNED`, with `--require-native` to forbid fallback in CI/security workflows.
+  1. **`credentialctl` CLI (`v0.3.0+`):** Runs automatically when installed on `PATH`, passes `--claim-signer-trust` and `--tsa-trust` PEM flags directly on `credentialctl v0.3.1+`, and unlocks local PKI generation (`keygen`) and in-process C2PA `sign`.
+  2. **Native Google Credentio C-ABI (`libcredentio_c` `v0.3.0+`) via Python stdlib `ctypes`:** Requires zero pip dependencies and performs full cryptographic validation (C2PA 2.2/2.4/2.5, RSA/ECDSA/EdDSA, post-quantum `ML-DSA-44/65/87`, and custom PEM trust anchors).
+  3. **Pure-Python Heuristic Fallback:** Performs format-scoped container inspection (JPEG APP11, PNG `caBX`/`caPt`/`caPI`, RIFF `JUMB`/`C2PA`, ISOBMFF UUID, and OOXML ZIP entries), reports **`UNVERIFIED`** instead of `SIGNED`, and supports `--require-native` to refuse fallback in CI and security workflows.
 - **AI Provenance and Training Consent:** Detects generative AI attribution (`trainedAlgorithmicMedia`, `compositeWithTrainedAlgorithmicMedia`), generative model prompts and metadata, and training/mining restrictions (`c2pa.ai_generative_training`, `cawg.data_mining`) while excluding human `digitalCapture` from `--filter ai-only`.
 - **Agent-Ready JSON:** Generates structured JSON output optimized for tool-calling agents and automated evaluation pipelines.
-- **Specification Conformance:** Fully conforms to the Agent Plugins v1.0.0 Specification and Agent Skills Specification.
+- **Specification Conformance:** Conforms to the Agent Plugins v1.0.0 Specification and Agent Skills Specification.
 
 ---
 
