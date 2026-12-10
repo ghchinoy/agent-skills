@@ -13,40 +13,68 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""inspect_c2pa.py: Dual-engine C2PA Content Credentials inspector and batch auditor.
+"""inspect_c2pa.py: Tri-tier C2PA Content Credentials inspector and batch auditor.
 
-Built on Google Credentio data models and C-ABI, providing single-asset inspection,
-multi-file batch auditing, recursive directory scanning, and AI provenance checks.
+Built on Google Credentio data models and C-ABI (ghchinoy/credentio-contributions),
+supporting:
+  1. `credentialctl` CLI (when installed on PATH and no custom trust PEMs passed)
+  2. Native `libcredentio_c` C-ABI loaded via Python stdlib `ctypes` (zero pip deps)
+  3. Pure-Python container heuristic scanner (reports UNVERIFIED, never SIGNED)
 """
 
+from __future__ import annotations
+
 import argparse
-from dataclasses import asdict, dataclass, field
+import ctypes
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 import glob
+import importlib.util
 import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import struct
+import subprocess
 import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple, Union
 import zipfile
 
 # ============================================================================
-# 1. Models and Taxonomies (Repurposed from credentio.models)
+# 1. Models and Taxonomies
 # ============================================================================
+
+CR_STATUS_OK = 0
+CR_STATUS_NO_CREDENTIALS = 1
+CR_STATUS_INVALID_ARGUMENT = 2
+CR_STATUS_IO_ERROR = 3
+CR_STATUS_INTERNAL_ERROR = 4
+CR_STATUS_UNSUPPORTED_FORMAT = 5
+
+AI_DIGITAL_SOURCE_TYPES = frozenset({
+    "trainedalgorithmicmedia",
+    "compositewithtrainedalgorithmicmedia",
+    "compositesynthetic",
+    "algorithmicmedia",
+    "trainedalgorithmicdata",
+})
+
 
 class BadgeState(str, Enum):
     SIGNED = "signed"
     UNSIGNED = "unsigned"
     INVALID = "invalid"
+    UNVERIFIED = "unverified"
+
 
 class Severity(str, Enum):
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"
+
 
 class AssertionKind(str, Enum):
     ACTIONS = "actions"
@@ -66,13 +94,14 @@ class AssertionKind(str, Enum):
             return cls.INGREDIENT
         if "thumbnail" in lowered:
             return cls.THUMBNAIL
-        if "training-mining" in lowered or "ai" in lowered:
+        if "training-mining" in lowered or "data-mining" in lowered or "ai" in lowered:
             return cls.AI_TRAINING_MINING
         if "hash" in lowered:
             return cls.HASH
         if "metadata" in lowered or "exif" in lowered or "xmp" in lowered:
             return cls.METADATA
         return cls.OTHER
+
 
 @dataclass
 class SignatureInfo:
@@ -81,6 +110,7 @@ class SignatureInfo:
     time: Optional[datetime] = None
     cert_chain_summary: Optional[str] = None
 
+
 @dataclass
 class Assertion:
     label: str
@@ -88,12 +118,14 @@ class Assertion:
     summary: Optional[str] = None
     data: Optional[Dict[str, Any]] = None
 
+
 @dataclass
 class ValidationStatus:
     code: str
     explanation: Optional[str] = None
     url: Optional[str] = None
     severity: Severity = Severity.INFO
+
 
 @dataclass
 class Manifest:
@@ -113,6 +145,7 @@ class Manifest:
             return BadgeState.INVALID
         return BadgeState.SIGNED
 
+
 @dataclass
 class ProvenanceReport:
     asset_path: str
@@ -129,16 +162,93 @@ class ProvenanceReport:
     manifest_count: int = 0
     error_message: Optional[str] = None
 
+
+def is_ai_attributed(manifest: Optional[Manifest]) -> bool:
+    """Returns True only for generative/synthetic AI or training-mining declarations.
+
+    Human capture declarations (e.g. IPTC ``digitalCapture``) are explicitly
+    excluded so ``--filter ai-only`` and ``ai_attributed_count`` do not
+    false-positive on camera photos.
+    """
+    if not manifest or not manifest.ai_provenance:
+        return False
+    ai = manifest.ai_provenance
+    if "generative_model" in ai or "training_mining" in ai or "prompt" in ai:
+        return True
+    dst = ai.get("digital_source_type")
+    if isinstance(dst, str) and dst.strip():
+        tail = dst.rstrip("/").rsplit("/", 1)[-1].lower()
+        return tail in AI_DIGITAL_SOURCE_TYPES
+    return False
+
+
 # ============================================================================
 # 2. Schema-Resilient Parser (Handles C2PA v1, v2, camelCase, snake_case)
 # ============================================================================
+
+def _parse_single_assertion(
+    a_label: str,
+    a_data: Any,
+    ai_provenance: Dict[str, Any],
+) -> Assertion:
+    """Parses one assertion entry (shared across v1 dict and v2 list formats)."""
+    kind = AssertionKind.classify(a_label)
+    summary: Optional[str] = None
+    lowered_label = a_label.lower()
+
+    if isinstance(a_data, dict):
+        if "actions" in a_data and isinstance(a_data["actions"], list):
+            act_names = [
+                x.get("action", "") for x in a_data["actions"] if isinstance(x, dict)
+            ]
+            summary = ", ".join(name for name in act_names if name)
+            for x in a_data["actions"]:
+                if not isinstance(x, dict):
+                    continue
+                dst = x.get("digitalSourceType") or x.get("digital_source_type")
+                if dst:
+                    ai_provenance["digital_source_type"] = dst
+        elif "entries" in a_data and isinstance(a_data["entries"], dict):
+            entries = a_data["entries"]
+            summary = "; ".join(
+                f"{k}: {v.get('use', '') if isinstance(v, dict) else v}"
+                for k, v in entries.items()
+            )
+            ai_provenance["training_mining"] = entries
+        elif "hash_value" in a_data:
+            summary = str(a_data["hash_value"])[:16] + "..."
+        elif "model" in a_data and isinstance(a_data["model"], dict):
+            model_info = a_data["model"]
+            ai_provenance["generative_model"] = model_info
+            if "prompt" in a_data:
+                ai_provenance["prompt"] = a_data["prompt"]
+            summary = f"Model: {model_info.get('name', '')} {model_info.get('version', '')}".strip()
+
+        if "digital_source_type" in lowered_label or "digitalsourcetype" in lowered_label:
+            dst_val = (
+                a_data.get("type")
+                or a_data.get("digitalSourceType")
+                or a_data.get("digital_source_type")
+            )
+            if dst_val:
+                ai_provenance["digital_source_type"] = dst_val
+                if not summary:
+                    summary = str(dst_val).rstrip("/").rsplit("/", 1)[-1]
+
+    return Assertion(
+        label=a_label,
+        kind=kind,
+        summary=summary,
+        data=a_data if isinstance(a_data, dict) else None,
+    )
+
 
 def parse_crjson(
     raw_json: Union[str, Dict[str, Any]],
     media_type: Optional[str] = None,
     elapsed_seconds: float = 0.0,
     core_seconds: Optional[float] = None,
-    asset_path: str = ""
+    asset_path: str = "",
 ) -> ProvenanceReport:
     """Parses Credentio-compatible JSON output into a structured ProvenanceReport."""
     try:
@@ -151,17 +261,32 @@ def parse_crjson(
             has_credentials=False,
             badge=BadgeState.INVALID,
             elapsed_seconds=elapsed_seconds,
-            error_message=f"JSON parse error: {e}"
+            error_message=f"JSON parse error: {e}",
+        )
+
+    if not isinstance(data, dict):
+        return ProvenanceReport(
+            asset_path=asset_path,
+            engine_id="credentio_parser",
+            engine_name="Credentio Parser",
+            has_credentials=False,
+            badge=BadgeState.INVALID,
+            elapsed_seconds=elapsed_seconds,
+            error_message="Expected top-level JSON object in crJSON payload",
         )
 
     manifests_raw = data.get("manifests", [])
+    if isinstance(manifests_raw, dict):
+        manifests_raw = list(manifests_raw.values())
     val_results = data.get("validation_results", {}) or data.get("validationResults", {})
+    if not isinstance(val_results, dict):
+        val_results = {}
 
     spec_version = (
-        data.get("spec_version") or
-        data.get("specVersion") or
-        val_results.get("spec_version") or
-        val_results.get("specVersion")
+        data.get("spec_version")
+        or data.get("specVersion")
+        or val_results.get("spec_version")
+        or val_results.get("specVersion")
     )
     if not spec_version and isinstance(manifests_raw, list) and manifests_raw:
         first_m = manifests_raw[0] if isinstance(manifests_raw[0], dict) else {}
@@ -176,13 +301,17 @@ def parse_crjson(
     manifest_objs: List[Manifest] = []
 
     for m in manifests_raw:
+        if not isinstance(m, dict):
+            continue
         label = m.get("label", "urn:c2pa:manifest")
         fmt = m.get("format")
         is_update_manifest = bool(m.get("is_update_manifest", m.get("isUpdateManifest", False)))
 
         # Claim resolution: claim, claim.v2, or root level
         claim = m.get("claim", {}) or m.get("claim.v2", {})
-        title = m.get("title") or (claim.get("dc:title") or claim.get("title") if isinstance(claim, dict) else None)
+        if not isinstance(claim, dict):
+            claim = {}
+        title = m.get("title") or claim.get("dc:title") or claim.get("title")
 
         # Generator resolution
         generator = None
@@ -217,8 +346,9 @@ def parse_crjson(
             issuer = issuer.get("CN") or issuer.get("commonName")
         if not issuer and "certificateInfo" in sig_info:
             cert_info = sig_info.get("certificateInfo", {})
-            issuer_obj = cert_info.get("issuer", {})
-            issuer = issuer_obj.get("CN") if isinstance(issuer_obj, dict) else str(issuer_obj)
+            if isinstance(cert_info, dict):
+                issuer_obj = cert_info.get("issuer", {})
+                issuer = issuer_obj.get("CN") if isinstance(issuer_obj, dict) else str(issuer_obj)
         if not issuer:
             issuer = sig_info.get("common_name") or sig_info.get("commonName")
 
@@ -226,87 +356,39 @@ def parse_crjson(
 
         signing_time = None
         time_str = sig_info.get("time")
-        if not time_str and "timeStampInfo" in sig_info:
-            time_str = sig_info.get("timeStampInfo", {}).get("timestamp")
+        if not time_str and isinstance(sig_info.get("timeStampInfo"), dict):
+            time_str = sig_info["timeStampInfo"].get("timestamp")
         if time_str:
             try:
                 signing_time = datetime.fromisoformat(str(time_str).replace("Z", "+00:00"))
-            except Exception:
+            except ValueError:
                 pass
 
         cert_serial = sig_info.get("cert_serial_number") or sig_info.get("serialNumber")
-        if not cert_serial and "certificateInfo" in sig_info:
-            cert_serial = sig_info.get("certificateInfo", {}).get("serialNumber")
+        if not cert_serial and isinstance(sig_info.get("certificateInfo"), dict):
+            cert_serial = sig_info["certificateInfo"].get("serialNumber")
 
         sig_obj = SignatureInfo(
             issuer=issuer,
             algorithm=algorithm,
             time=signing_time,
-            cert_chain_summary=cert_serial
+            cert_chain_summary=cert_serial,
         )
 
-        # Assertions resolution
+        # Assertions resolution (unified for v1 dict and v2 list formats)
         assertions_list: List[Assertion] = []
         ai_provenance: Dict[str, Any] = {}
 
         raw_assertions = m.get("assertions", {})
         if isinstance(raw_assertions, dict):
             for a_label, a_data in raw_assertions.items():
-                kind = AssertionKind.classify(a_label)
-                summary = None
-                if isinstance(a_data, dict):
-                    if "actions" in a_data and isinstance(a_data["actions"], list):
-                        act_names = [x.get("action", "") for x in a_data["actions"] if isinstance(x, dict)]
-                        summary = ", ".join(act_names)
-                        # Check digitalSourceType
-                        for x in a_data["actions"]:
-                            dst = x.get("digitalSourceType") or x.get("digital_source_type")
-                            if dst:
-                                ai_provenance["digital_source_type"] = dst
-                    elif "entries" in a_data:
-                        entries = a_data["entries"]
-                        if isinstance(entries, dict):
-                            summary = "; ".join(f"{k}: {v.get('use', '') if isinstance(v, dict) else v}" for k, v in entries.items())
-                            ai_provenance["training_mining"] = entries
-                    elif "hash_value" in a_data:
-                        summary = str(a_data["hash_value"])[:16] + "..."
-                    elif "model" in a_data:
-                        model_info = a_data.get("model", {})
-                        ai_provenance["generative_model"] = model_info
-                        if "prompt" in a_data:
-                            ai_provenance["prompt"] = a_data.get("prompt")
-                        summary = f"Model: {model_info.get('name', '')} {model_info.get('version', '')}".strip()
-
-                assertions_list.append(Assertion(label=a_label, kind=kind, summary=summary, data=a_data if isinstance(a_data, dict) else None))
+                assertions_list.append(_parse_single_assertion(a_label, a_data, ai_provenance))
         elif isinstance(raw_assertions, list):
             for a_entry in raw_assertions:
                 if isinstance(a_entry, dict):
                     a_label = a_entry.get("label", "assertion")
                     a_data = a_entry.get("data", {})
-                    kind = AssertionKind.classify(a_label)
-                    summary = None
-                    if isinstance(a_data, dict):
-                        if "actions" in a_data and isinstance(a_data["actions"], list):
-                            act_names = [x.get("action", "") for x in a_data["actions"] if isinstance(x, dict)]
-                            summary = ", ".join(act_names)
-                            for x in a_data["actions"]:
-                                dst = x.get("digitalSourceType") or x.get("digital_source_type")
-                                if dst:
-                                    ai_provenance["digital_source_type"] = dst
-                        elif "entries" in a_data:
-                            entries = a_data["entries"]
-                            if isinstance(entries, dict):
-                                summary = "; ".join(f"{k}: {v.get('use', '') if isinstance(v, dict) else v}" for k, v in entries.items())
-                                ai_provenance["training_mining"] = entries
-                        elif "hash_value" in a_data:
-                            summary = str(a_data["hash_value"])[:16] + "..."
-                    assertions_list.append(Assertion(label=a_label, kind=kind, summary=summary, data=a_data if isinstance(a_data, dict) else None))
-
-        # Check explicit digital source type assertion
-        if "c2pa.digital_source_type" in raw_assertions:
-            dst_data = raw_assertions["c2pa.digital_source_type"]
-            if isinstance(dst_data, dict):
-                ai_provenance["digital_source_type"] = dst_data.get("type") or dst_data.get("digitalSourceType")
+                    assertions_list.append(_parse_single_assertion(a_label, a_data, ai_provenance))
 
         # Validation status resolution
         status_list: List[ValidationStatus] = []
@@ -342,25 +424,45 @@ def parse_crjson(
         if isinstance(v2_results, dict):
             for item in v2_results.get("failure", []):
                 if isinstance(item, dict):
-                    status_list.append(ValidationStatus(code=item.get("code", ""), explanation=item.get("explanation"), severity=Severity.ERROR))
+                    status_list.append(
+                        ValidationStatus(
+                            code=item.get("code", ""),
+                            explanation=item.get("explanation"),
+                            severity=Severity.ERROR,
+                        )
+                    )
             for item in v2_results.get("success", []):
                 if isinstance(item, dict):
-                    status_list.append(ValidationStatus(code=item.get("code", ""), explanation=item.get("explanation"), severity=Severity.INFO))
+                    status_list.append(
+                        ValidationStatus(
+                            code=item.get("code", ""),
+                            explanation=item.get("explanation"),
+                            severity=Severity.INFO,
+                        )
+                    )
             for item in v2_results.get("informational", []):
                 if isinstance(item, dict):
-                    status_list.append(ValidationStatus(code=item.get("code", ""), explanation=item.get("explanation"), severity=Severity.INFO))
+                    status_list.append(
+                        ValidationStatus(
+                            code=item.get("code", ""),
+                            explanation=item.get("explanation"),
+                            severity=Severity.INFO,
+                        )
+                    )
 
-        manifest_objs.append(Manifest(
-            label=label,
-            title=title,
-            format=fmt,
-            claim_generator=generator,
-            is_update_manifest=is_update_manifest,
-            signature=sig_obj,
-            assertions=assertions_list,
-            validation_statuses=status_list,
-            ai_provenance=ai_provenance if ai_provenance else None
-        ))
+        manifest_objs.append(
+            Manifest(
+                label=label,
+                title=title,
+                format=fmt,
+                claim_generator=generator,
+                is_update_manifest=is_update_manifest,
+                signature=sig_obj,
+                assertions=assertions_list,
+                validation_statuses=status_list,
+                ai_provenance=ai_provenance if ai_provenance else None,
+            )
+        )
 
     has_credentials = len(manifest_objs) > 0
     active_m = manifest_objs[0] if manifest_objs else None
@@ -375,13 +477,14 @@ def parse_crjson(
         elapsed_seconds=elapsed_seconds,
         core_seconds=core_seconds,
         media_type=media_type,
-        spec_version=spec_version,
+        spec_version=str(spec_version) if spec_version is not None else None,
         active_manifest=active_m,
-        manifest_count=len(manifest_objs)
+        manifest_count=len(manifest_objs),
     )
 
+
 # ============================================================================
-# 3. Media Sniffing & Pure-Python Container Inspection Fallback
+# 3. Media Sniffing & Pure-Python Container Heuristic Fallback
 # ============================================================================
 
 def sniff_media_type(header: bytes, path: Optional[Path] = None) -> Optional[str]:
@@ -439,16 +542,149 @@ def sniff_media_type(header: bytes, path: Optional[Path] = None) -> Optional[str
         return "video/mp4"
     return None
 
-def inspect_media_fallback(path: Path) -> ProvenanceReport:
-    """Pure-Python Credentio media container and JUMBF parser fallback."""
+
+def _jpeg_has_c2pa_app11(data: bytes) -> bool:
+    """Walks JPEG segments checking for APP11 (0xFFEB) JUMBF/C2PA boxes."""
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
+        return False
+    pos = 2
+    n = len(data)
+    while pos + 4 <= n:
+        if data[pos] != 0xFF:
+            break
+        while pos < n and data[pos] == 0xFF:
+            pos += 1
+        if pos >= n:
+            break
+        marker = data[pos]
+        pos += 1
+        if marker in (0xD8, 0xD9) or (0xD0 <= marker <= 0xD7) or marker == 0x01:
+            continue
+        if marker == 0xDA:  # Start of Scan (image data follows)
+            break
+        if pos + 2 > n:
+            break
+        seg_len = struct.unpack(">H", data[pos:pos + 2])[0]
+        if seg_len < 2 or pos + seg_len > n:
+            break
+        payload = data[pos + 2:pos + seg_len]
+        if marker == 0xEB and (b"jumb" in payload or b"c2pa" in payload or payload[:2] == b"JP"):
+            return True
+        pos += seg_len
+    return False
+
+
+def _png_has_c2pa_chunk(data: bytes) -> bool:
+    """Walks PNG chunks checking for caBX, caPt, or caPI C2PA chunks."""
+    if len(data) < 8 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return False
+    pos = 8
+    n = len(data)
+    while pos + 12 <= n:
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        chunk_type = data[pos + 4:pos + 8]
+        if chunk_type in (b"caBX", b"caPt", b"caPI"):
+            return True
+        if chunk_type == b"IEND":
+            break
+        pos += 12 + length
+    return False
+
+
+def _riff_has_c2pa_chunk(data: bytes) -> bool:
+    """Walks RIFF (WebP, WAV, AVI) chunks checking for JUMB or C2PA chunks."""
+    if len(data) < 12 or data[:4] != b"RIFF":
+        return False
+    pos = 12
+    n = len(data)
+    while pos + 8 <= n:
+        chunk_id = data[pos:pos + 4]
+        chunk_size = struct.unpack("<I", data[pos + 4:pos + 8])[0]
+        if chunk_id in (b"JUMB", b"C2PA", b"jumb", b"c2pa"):
+            return True
+        step = 8 + chunk_size + (chunk_size & 1)
+        if step <= 8:
+            break
+        pos += step
+    return False
+
+
+def _ooxml_has_c2pa_entry(path: Path) -> Tuple[bool, bytes]:
+    """Checks OOXML ZIP entries for embedded C2PA manifest payloads."""
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            for name in zf.namelist():
+                lowered = name.lower()
+                if "c2pa" in lowered or lowered.endswith(".jumb"):
+                    try:
+                        return True, zf.read(name)
+                    except Exception:
+                        return True, b""
+    except Exception:
+        pass
+    return False, b""
+
+
+def _detect_container_c2pa(path: Path, media_type: Optional[str], data: bytes) -> Tuple[bool, bytes]:
+    """Format-scoped container marker detection (returns `(found, scan_bytes)`)."""
+    if path.suffix.lower() == ".c2pa":
+        return True, data
+
+    if media_type == "image/jpeg":
+        return _jpeg_has_c2pa_app11(data), data
+
+    if media_type == "image/png":
+        return _png_has_c2pa_chunk(data), data
+
+    if media_type in ("image/webp", "audio/wav", "video/x-msvideo"):
+        return _riff_has_c2pa_chunk(data), data
+
+    if media_type in (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/zip",
+    ):
+        return _ooxml_has_c2pa_entry(path)
+
+    if media_type in ("video/mp4", "video/quicktime", "image/avif", "image/heic", "audio/mp4"):
+        c2pa_uuid = bytes([
+            0xD8, 0xF0, 0x3D, 0xB5, 0x4C, 0x9B, 0x42, 0x63,
+            0x8E, 0x54, 0x11, 0x35, 0x1C, 0x7B, 0x73, 0xD9,
+        ])
+        if c2pa_uuid in data or (b"jumb" in data and b"c2pa" in data):
+            return True, data
+        return False, data
+
+    if media_type in (
+        "application/pdf",
+        "image/gif",
+        "image/tiff",
+        "image/x-adobe-dng",
+        "audio/mpeg",
+        "audio/flac",
+    ):
+        if b"jumb" in data and (b"c2pa" in data or b"c2ma" in data or b"c2cs" in data):
+            return True, data
+        return False, data
+
+    return False, data
+
+
+def inspect_media_fallback(path: Path, forced_media_type: Optional[str] = None) -> ProvenanceReport:
+    """Pure-Python heuristic container scanner (NEVER claims cryptographic SIGNED)."""
     start_time = time.perf_counter()
     file_size = path.stat().st_size
 
     if path.suffix.lower() == ".json":
-        # Direct C2PA manifest JSON or test fixture inspection
         try:
             content = path.read_text(encoding="utf-8")
-            report = parse_crjson(content, elapsed_seconds=time.perf_counter() - start_time, asset_path=str(path.resolve()))
+            report = parse_crjson(
+                content,
+                media_type=forced_media_type,
+                elapsed_seconds=time.perf_counter() - start_time,
+                asset_path=str(path.resolve()),
+            )
             report.byte_size = file_size
             report.engine_id = "credentio_fixture_parser"
             report.engine_name = "Credentio Manifest Parser"
@@ -462,71 +698,57 @@ def inspect_media_fallback(path: Path) -> ProvenanceReport:
                 badge=BadgeState.INVALID,
                 elapsed_seconds=time.perf_counter() - start_time,
                 byte_size=file_size,
-                error_message=str(e)
+                error_message=str(e),
             )
 
     try:
         with open(path, "rb") as f:
             header = f.read(64)
-            media_type = sniff_media_type(header, path=path)
+            media_type = forced_media_type or sniff_media_type(header, path=path)
             f.seek(0)
             data = f.read()
     except Exception as e:
         return ProvenanceReport(
             asset_path=str(path.resolve()),
             engine_id="credentio_fallback",
-            engine_name="Credentio Container Inspector",
+            engine_name="Credentio Container Heuristic (Unverified)",
             has_credentials=False,
             badge=BadgeState.INVALID,
             elapsed_seconds=time.perf_counter() - start_time,
             byte_size=file_size,
-            error_message=f"I/O read failure: {e}"
+            error_message=f"I/O read failure: {e}",
         )
 
-    has_c2pa = False
+    has_c2pa, scan_bytes = _detect_container_c2pa(path, media_type, data)
     claim_generator = None
     ai_provenance: Dict[str, Any] = {}
-    assertions_found: List[Assertion] = []
 
-    # 1. Check for standard C2PA markers and signatures
-    # JPEG APP11 marker: 0xFF 0xEB containing JUMBF box
-    if b"\xff\xeb" in data and (b"jumb" in data or b"JP" in data):
-        has_c2pa = True
-
-    # PNG caPt or caPI chunk
-    if b"caPt" in data or b"caPI" in data or b"c2pa" in data:
-        has_c2pa = True
-
-    # MP4 uuid box (d8f03db5-4c9b-4263-8e54-11351c7b73d9) or c2pa box
-    c2pa_uuid = bytes([0xd8, 0xf0, 0x3d, 0xb5, 0x4c, 0x9b, 0x42, 0x63, 0x8e, 0x54, 0x11, 0x35, 0x1c, 0x7b, 0x73, 0xd9])
-    if c2pa_uuid in data or b"c2pa" in data:
-        has_c2pa = True
-
-    # WebP JUMB chunk
-    if b"JUMB" in data:
-        has_c2pa = True
-
-    # Standalone .c2pa file
-    if path.suffix.lower() == ".c2pa":
-        has_c2pa = True
-
-    # Extract heuristics if C2PA structure was detected
     if has_c2pa:
-        # Scan for IPTC digitalSourceType markers
-        if b"trainedAlgorithmicMedia" in data:
-            ai_provenance["digital_source_type"] = "https://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
-        elif b"compositeWithTrainedAlgorithmicMedia" in data:
-            ai_provenance["digital_source_type"] = "https://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia"
-        elif b"digitalCapture" in data:
-            ai_provenance["digital_source_type"] = "https://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"
+        if b"trainedAlgorithmicMedia" in scan_bytes:
+            ai_provenance["digital_source_type"] = (
+                "https://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
+            )
+        elif b"compositeWithTrainedAlgorithmicMedia" in scan_bytes:
+            ai_provenance["digital_source_type"] = (
+                "https://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia"
+            )
+        elif b"digitalCapture" in scan_bytes:
+            ai_provenance["digital_source_type"] = (
+                "https://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"
+            )
 
-        # Scan for training-mining markers
-        if b"ai_generative_training" in data:
+        if b"ai_generative_training" in scan_bytes:
             ai_provenance["training_mining"] = {"c2pa.ai_generative_training": {"use": "detected"}}
 
-        # Scan common claim generator strings
-        for candidate in [b"Credentio", b"Adobe Photoshop", b"Photoshop", b"Imagen", b"Truepic", b"Content Authenticity"]:
-            if candidate in data:
+        for candidate in (
+            b"Credentio",
+            b"Adobe Photoshop",
+            b"Photoshop",
+            b"Imagen",
+            b"Truepic",
+            b"Content Authenticity",
+        ):
+            if candidate in scan_bytes:
                 claim_generator = candidate.decode("utf-8", errors="ignore")
                 break
 
@@ -536,205 +758,569 @@ def inspect_media_fallback(path: Path) -> ProvenanceReport:
         return ProvenanceReport(
             asset_path=str(path.resolve()),
             engine_id="credentio_fallback",
-            engine_name="Credentio Container Inspector",
+            engine_name="Credentio Container Heuristic (Unverified)",
             has_credentials=False,
             badge=BadgeState.UNSIGNED,
             elapsed_seconds=elapsed,
             byte_size=file_size,
             media_type=media_type,
             active_manifest=None,
-            manifest_count=0
+            manifest_count=0,
         )
 
     manifest = Manifest(
         label="urn:c2pa:container_manifest",
         title=path.stem,
         format=media_type,
-        claim_generator=claim_generator or "Credentio Container Parser",
-        signature=SignatureInfo(issuer="Embedded C2PA Signer"),
-        assertions=assertions_found,
+        claim_generator=claim_generator or "Credentio Container Heuristic",
+        signature=SignatureInfo(issuer="Unverified Embedded Signer"),
+        assertions=[],
         ai_provenance=ai_provenance if ai_provenance else None,
         validation_statuses=[
             ValidationStatus(
-                code="claimSignature.unverified_trust",
-                explanation="Embedded C2PA structure detected via container inspection; native verification requires libcredentio_c.",
-                severity=Severity.INFO
+                code="claimSignature.unverified",
+                explanation=(
+                    "Embedded C2PA container markers detected via pure-Python heuristic scan; "
+                    "signature and byte hashes were NOT cryptographically verified. "
+                    "Install credentialctl or run scripts/fetch_native_lib.sh for full verification."
+                ),
+                severity=Severity.WARNING,
             )
-        ]
+        ],
     )
 
     return ProvenanceReport(
         asset_path=str(path.resolve()),
         engine_id="credentio_fallback",
-        engine_name="Credentio Container Inspector",
+        engine_name="Credentio Container Heuristic (Unverified)",
         has_credentials=True,
-        badge=BadgeState.SIGNED,
+        badge=BadgeState.UNVERIFIED,
         elapsed_seconds=elapsed,
         byte_size=file_size,
         media_type=media_type,
         active_manifest=manifest,
-        manifest_count=1
+        manifest_count=1,
     )
 
+
 # ============================================================================
-# 4. Native Google Credentio C-ABI Engine
+# 4. Tier 1: credentialctl CLI Engine
 # ============================================================================
 
-_native_validator_cls = None
+class CredentialctlInitError(RuntimeError):
+    """Raised when credentialctl binary cannot start or load libcredentio_c."""
 
-def _get_native_validator():
-    """Attempts to import or construct the native Credentio CFFI Validator."""
-    global _native_validator_cls
-    if _native_validator_cls is not None:
-        return _native_validator_cls
 
+def find_credentialctl() -> Optional[str]:
+    """Locates the credentialctl binary via CREDENTIALCTL_PATH or PATH."""
+    env_bin = os.environ.get("CREDENTIALCTL_PATH")
+    if env_bin and Path(env_bin).is_file():
+        return env_bin
+    return shutil.which("credentialctl")
+
+
+def inspect_with_credentialctl(
+    file_path: Path,
+    credentialctl_bin: str,
+    media_type: Optional[str] = None,
+    skip_trust: bool = True,
+) -> ProvenanceReport:
+    """Validates a single asset via `credentialctl validate --raw`."""
+    resolved = file_path.resolve()
+    file_size = file_path.stat().st_size
+
+    sniffed_media_type = media_type
+    if not sniffed_media_type:
+        try:
+            with open(file_path, "rb") as f:
+                sniffed_media_type = sniff_media_type(f.read(64), path=file_path)
+        except Exception:
+            sniffed_media_type = None
+
+    cmd = [
+        credentialctl_bin,
+        "validate",
+        str(resolved),
+        "--raw",
+        f"--skip-trust-checks={'true' if skip_trust else 'false'}",
+    ]
+    if media_type:
+        cmd.extend(["--media-type", media_type])
+
+    t0 = time.perf_counter()
     try:
-        from credentio.validator import Validator
-        _native_validator_cls = Validator
-        return _native_validator_cls
-    except ImportError:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise CredentialctlInitError(f"Failed to execute credentialctl: {exc}") from exc
+    elapsed = time.perf_counter() - t0
+
+    stdout = (proc.stdout or "").strip()
+    stderr = (proc.stderr or "").strip()
+
+    if proc.returncode != 0:
+        lowered_err = stderr.lower()
+        init_markers = (
+            "validator initialization error",
+            "library not loaded",
+            "cannot open shared object file",
+            "libcredentio_c",
+            "exec format error",
+        )
+        if any(marker in lowered_err for marker in init_markers):
+            raise CredentialctlInitError(stderr or f"credentialctl exited with {proc.returncode}")
+        return ProvenanceReport(
+            asset_path=str(resolved),
+            engine_id="credentialctl_cli",
+            engine_name="credentialctl (Google Credentio)",
+            has_credentials=False,
+            badge=BadgeState.INVALID,
+            elapsed_seconds=elapsed,
+            byte_size=file_size,
+            media_type=sniffed_media_type,
+            error_message=stderr or f"credentialctl exited with status {proc.returncode}",
+        )
+
+    if not stdout:
+        return ProvenanceReport(
+            asset_path=str(resolved),
+            engine_id="credentialctl_cli",
+            engine_name="credentialctl (Google Credentio)",
+            has_credentials=False,
+            badge=BadgeState.UNSIGNED,
+            elapsed_seconds=elapsed,
+            byte_size=file_size,
+            media_type=sniffed_media_type,
+        )
+
+    report = parse_crjson(
+        stdout,
+        media_type=sniffed_media_type,
+        elapsed_seconds=elapsed,
+        asset_path=str(resolved),
+    )
+    report.byte_size = file_size
+    report.engine_id = "credentialctl_cli"
+    report.engine_name = "credentialctl (Google Credentio)"
+    return report
+
+
+# ============================================================================
+# 5. Tier 2: Native Google Credentio C-ABI Engine via stdlib ctypes
+# ============================================================================
+
+_loaded_ctypes_lib: Optional[Tuple[ctypes.CDLL, str, Optional[str]]] = None
+
+
+def _candidate_native_lib_paths() -> List[Path]:
+    """Builds ordered candidate paths for libcredentio_c.{so,dylib}."""
+    script_dir = Path(__file__).resolve().parent
+    plugin_root = script_dir.parent.parent.parent
+    repo_root = plugin_root.parent.parent
+
+    system = platform.system()
+    exts = [".dylib", ".so"] if system == "Darwin" else [".so", ".dylib"]
+
+    candidates: List[Path] = []
+    env_path = os.environ.get("CREDENTIO_LIB_PATH")
+    if env_path:
+        candidates.append(Path(env_path))
+
+    # Plugin-local lib directory (populated by scripts/fetch_native_lib.sh)
+    for ext in exts:
+        candidates.append(script_dir.parent / "lib" / f"libcredentio_c{ext}")
+
+    # Bundled native lib inside an installed `credentio` Python wheel (without importing cffi)
+    try:
+        spec = importlib.util.find_spec("credentio")
+        if spec and spec.submodule_search_locations:
+            for loc in spec.submodule_search_locations:
+                for ext in exts:
+                    candidates.append(Path(loc) / "lib" / f"libcredentio_c{ext}")
+    except Exception:
         pass
 
-    # Attempt dynamic load of libcredentio_c via cffi
+    # In-repo checkout paths (when run inside ghchinoy/credentio-contributions)
+    for base in (
+        repo_root / "native",
+        repo_root / "python" / "src" / "credentio" / "lib",
+        Path("/opt/homebrew/opt/credentialctl/lib"),
+        Path("/usr/local/opt/credentialctl/lib"),
+        Path("/home/linuxbrew/.linuxbrew/opt/credentialctl/lib"),
+        Path("/usr/local/lib"),
+        Path("/opt/homebrew/lib"),
+        Path.home() / ".local" / "lib",
+    ):
+        for ext in exts:
+            candidates.append(base / f"libcredentio_c{ext}")
+
+    return candidates
+
+
+def _configure_ctypes_lib(lib: ctypes.CDLL) -> Optional[str]:
+    """Configures C-ABI signatures on a loaded libcredentio_c CDLL handle."""
+    lib.cr_validator_create.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+    lib.cr_validator_create.restype = ctypes.c_void_p
+
+    lib.cr_validator_free.argtypes = [ctypes.c_void_p]
+    lib.cr_validator_free.restype = None
+
+    lib.cr_validate_file.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.c_char_p,
+        ctypes.POINTER(ctypes.c_int),
+    ]
+    # Use c_void_p so the raw malloc'd pointer can be passed back to cr_string_free().
+    lib.cr_validate_file.restype = ctypes.c_void_p
+
+    lib.cr_last_error.argtypes = [ctypes.c_void_p]
+    lib.cr_last_error.restype = ctypes.c_char_p
+
+    lib.cr_last_internal_seconds.argtypes = [ctypes.c_void_p]
+    lib.cr_last_internal_seconds.restype = ctypes.c_double
+
+    lib.cr_string_free.argtypes = [ctypes.c_void_p]
+    lib.cr_string_free.restype = None
+
+    version_str: Optional[str] = None
+    cr_version_fn = getattr(lib, "cr_version", None)
+    if cr_version_fn is not None:
+        cr_version_fn.argtypes = []
+        cr_version_fn.restype = ctypes.c_char_p
+        raw_ver = cr_version_fn()
+        if raw_ver:
+            version_str = raw_ver.decode("utf-8", errors="replace")
+    return version_str
+
+
+def _load_native_lib() -> Optional[Tuple[ctypes.CDLL, str, Optional[str]]]:
+    """Locates and loads libcredentio_c via Python stdlib ctypes."""
+    global _loaded_ctypes_lib
+    if _loaded_ctypes_lib is not None:
+        return _loaded_ctypes_lib
+
+    for candidate in _candidate_native_lib_paths():
+        if not candidate.is_file():
+            continue
+        try:
+            lib = ctypes.CDLL(str(candidate))
+            version_str = _configure_ctypes_lib(lib)
+            _loaded_ctypes_lib = (lib, str(candidate), version_str)
+            return _loaded_ctypes_lib
+        except OSError as exc:
+            print(
+                f"Warning: Found {candidate} but failed to load via ctypes: {exc}",
+                file=sys.stderr,
+            )
+    return None
+
+
+class CtypesNativeValidator:
+    """Zero-dependency ctypes wrapper over Google Credentio C-ABI (`libcredentio_c`)."""
+
+    def __init__(
+        self,
+        lib: ctypes.CDLL,
+        version_str: Optional[str] = None,
+        claim_signer_trust_pem: Optional[str] = None,
+        tsa_trust_pem: Optional[str] = None,
+        skip_trust_checks: bool = True,
+    ):
+        self._lib = lib
+        self._version = version_str
+        c_claim = claim_signer_trust_pem.encode("utf-8") if claim_signer_trust_pem else None
+        c_tsa = tsa_trust_pem.encode("utf-8") if tsa_trust_pem else None
+        self._ptr = self._lib.cr_validator_create(c_claim, c_tsa, 1 if skip_trust_checks else 0)
+        if not self._ptr:
+            raise RuntimeError("Failed to initialize native cr_validator")
+
+    @property
+    def engine_name(self) -> str:
+        if self._version:
+            return f"Google Credentio (C-ABI {self._version})"
+        return "Google Credentio (C-ABI)"
+
+    def close(self) -> None:
+        if self._ptr:
+            self._lib.cr_validator_free(self._ptr)
+            self._ptr = None
+
+    def __enter__(self) -> "CtypesNativeValidator":
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        self.close()
+
+    def validate_file(
+        self,
+        file_path: Path,
+        media_type: Optional[str] = None,
+    ) -> ProvenanceReport:
+        resolved = file_path.resolve()
+        file_size = file_path.stat().st_size
+        sniffed_media_type = media_type
+        if not sniffed_media_type:
+            try:
+                with open(file_path, "rb") as f:
+                    sniffed_media_type = sniff_media_type(f.read(64), path=file_path)
+            except Exception:
+                sniffed_media_type = None
+
+        out_status = ctypes.c_int(0)
+        c_path = str(resolved).encode("utf-8")
+        c_media = media_type.encode("utf-8") if media_type else None
+
+        t0 = time.perf_counter()
+        raw_ptr = self._lib.cr_validate_file(self._ptr, c_path, c_media, ctypes.byref(out_status))
+        elapsed = time.perf_counter() - t0
+        core_secs = float(self._lib.cr_last_internal_seconds(self._ptr))
+        status = int(out_status.value)
+
+        if status == CR_STATUS_NO_CREDENTIALS:
+            if raw_ptr:
+                self._lib.cr_string_free(raw_ptr)
+            return ProvenanceReport(
+                asset_path=str(resolved),
+                engine_id="credentio_native_c",
+                engine_name=self.engine_name,
+                has_credentials=False,
+                badge=BadgeState.UNSIGNED,
+                elapsed_seconds=elapsed,
+                core_seconds=core_secs,
+                byte_size=file_size,
+                media_type=sniffed_media_type,
+            )
+
+        if status != CR_STATUS_OK or not raw_ptr:
+            if raw_ptr:
+                self._lib.cr_string_free(raw_ptr)
+            raw_err = self._lib.cr_last_error(self._ptr)
+            err_msg = (
+                raw_err.decode("utf-8", errors="replace")
+                if raw_err
+                else f"Native validator returned status {status}"
+            )
+            return ProvenanceReport(
+                asset_path=str(resolved),
+                engine_id="credentio_native_c",
+                engine_name=self.engine_name,
+                has_credentials=False,
+                badge=BadgeState.INVALID,
+                elapsed_seconds=elapsed,
+                core_seconds=core_secs,
+                byte_size=file_size,
+                media_type=sniffed_media_type,
+                error_message=f"Native error (status {status}): {err_msg}",
+            )
+
+        try:
+            raw_json = ctypes.string_at(raw_ptr).decode("utf-8")
+        finally:
+            self._lib.cr_string_free(raw_ptr)
+
+        rep = parse_crjson(
+            raw_json,
+            media_type=sniffed_media_type,
+            elapsed_seconds=elapsed,
+            core_seconds=core_secs,
+            asset_path=str(resolved),
+        )
+        rep.byte_size = file_size
+        rep.engine_id = "credentio_native_c"
+        rep.engine_name = self.engine_name
+        return rep
+
+
+# ============================================================================
+# 6. Core Inspection Dispatcher
+# ============================================================================
+
+class NativeEngineUnavailableError(RuntimeError):
+    """Raised when native verification is required but neither credentialctl nor libcredentio_c is available."""
+
+
+def inspect_files(
+    files: List[Path],
+    media_type: Optional[str] = None,
+    claim_signer_pem: Optional[str] = None,
+    tsa_pem: Optional[str] = None,
+    skip_trust: bool = True,
+    engine: str = "auto",
+    require_native: bool = False,
+) -> List[ProvenanceReport]:
+    """Inspects a batch of assets across the tri-tier engine hierarchy."""
+    has_custom_trust = bool(claim_signer_pem or tsa_pem)
+    credentialctl_bin = find_credentialctl() if engine in ("auto", "credentialctl") else None
+    native_loaded = _load_native_lib() if engine in ("auto", "native") else None
+
+    if engine == "credentialctl":
+        if has_custom_trust:
+            raise NativeEngineUnavailableError(
+                "credentialctl does not yet support --claim-signer-trust or --tsa-trust PEM flags. "
+                "Use --engine native (with libcredentio_c) for custom trust anchors."
+            )
+        if not credentialctl_bin:
+            raise NativeEngineUnavailableError(
+                "credentialctl binary not found on PATH. "
+                "Install with: brew install ghchinoy/tap/credentialctl"
+            )
+
+    if engine == "native" and not native_loaded:
+        raise NativeEngineUnavailableError(
+            "Native libcredentio_c shared library not found. "
+            "Run scripts/fetch_native_lib.sh or set CREDENTIO_LIB_PATH."
+        )
+
+    # Determine whether any binary (non-.json) files need native verification.
+    needs_binary_engine = any(p.suffix.lower() != ".json" for p in files)
+    use_credentialctl = bool(credentialctl_bin and not has_custom_trust and engine in ("auto", "credentialctl"))
+    use_native_ctypes = bool(native_loaded and (engine == "native" or (engine == "auto" and not use_credentialctl)))
+
+    if require_native and needs_binary_engine:
+        if engine == "fallback" or (not use_credentialctl and not use_native_ctypes):
+            raise NativeEngineUnavailableError(
+                "Native C2PA verification required (--require-native), but neither credentialctl "
+                "nor libcredentio_c is available. Install credentialctl "
+                "(brew install ghchinoy/tap/credentialctl) or run scripts/fetch_native_lib.sh."
+            )
+
+    if engine == "auto" and has_custom_trust and credentialctl_bin and not native_loaded and needs_binary_engine:
+        print(
+            "Warning: Custom trust PEM anchors require libcredentio_c (credentialctl does not accept "
+            "custom PEM flags yet), and libcredentio_c was not found.",
+            file=sys.stderr,
+        )
+
+    warned_fallback = False
+    reports: List[ProvenanceReport] = []
+
+    native_validator: Optional[CtypesNativeValidator] = None
     try:
-        import cffi
-        ffi = cffi.FFI()
-        ffi.cdef("""
-            typedef struct cr_validator cr_validator;
-            cr_validator* cr_validator_create(const char* claim_signer_trust_pem, const char* tsa_trust_pem, int skip_trust_checks);
-            void cr_validator_free(cr_validator* validator);
-            char* cr_validate_file(cr_validator* validator, const char* file_path, const char* media_type, int* out_status);
-            const char* cr_last_error(cr_validator* validator);
-            double cr_last_internal_seconds(cr_validator* validator);
-            void cr_string_free(char* str);
-        """)
-
-        script_dir = Path(__file__).resolve().parent
-        plugin_root = script_dir.parent.parent.parent
-        repo_root = plugin_root.parent.parent
-
-        candidate_paths = [
-            os.environ.get("CREDENTIO_LIB_PATH"),
-            str(script_dir.parent / "lib" / "libcredentio_c.so"),
-            str(script_dir.parent / "lib" / "libcredentio_c.dylib"),
-            str(repo_root / "native" / "libcredentio_c.so"),
-            str(repo_root / "native" / "libcredentio_c.dylib"),
-            str(repo_root / "python" / "src" / "credentio" / "lib" / "libcredentio_c.so"),
-            str(repo_root / "python" / "src" / "credentio" / "lib" / "libcredentio_c.dylib"),
-            "/usr/local/lib/libcredentio_c.so",
-            "/usr/local/lib/libcredentio_c.dylib",
-            "/opt/homebrew/lib/libcredentio_c.dylib",
-            str(Path.home() / ".local/lib/libcredentio_c.so"),
-        ]
-
-        lib_file = None
-        for p in candidate_paths:
-            if p and Path(p).is_file():
-                lib_file = p
-                break
-
-        if not lib_file:
-            return None
-
-        lib = ffi.dlopen(lib_file)
-
-        class DynamicNativeValidator:
-            def __init__(self, claim_signer_trust_pem=None, tsa_trust_pem=None, skip_trust_checks=True):
-                c_claim = ffi.new("char[]", claim_signer_trust_pem.encode("utf-8")) if claim_signer_trust_pem else ffi.NULL
-                c_tsa = ffi.new("char[]", tsa_trust_pem.encode("utf-8")) if tsa_trust_pem else ffi.NULL
-                self.ptr = lib.cr_validator_create(c_claim, c_tsa, 1 if skip_trust_checks else 0)
-                if not self.ptr:
-                    raise RuntimeError("Failed to initialize native cr_validator")
-
-            def close(self):
-                if self.ptr:
-                    lib.cr_validator_free(self.ptr)
-                    self.ptr = None
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                self.close()
-
-            def validate_file(self, file_path: Path, media_type: Optional[str] = None) -> ProvenanceReport:
-                out_status = ffi.new("int*")
-                c_path = ffi.new("char[]", str(file_path.resolve()).encode("utf-8"))
-                c_media = ffi.new("char[]", media_type.encode("utf-8")) if media_type else ffi.NULL
-                t0 = time.perf_counter()
-                raw_json_ptr = lib.cr_validate_file(self.ptr, c_path, c_media, out_status)
-                elapsed = time.perf_counter() - t0
-                core_secs = lib.cr_last_internal_seconds(self.ptr)
-
-                status = out_status[0]
-                if status == 1 or not raw_json_ptr: # CR_STATUS_NO_CREDENTIALS
-                    return ProvenanceReport(
-                        asset_path=str(file_path.resolve()),
-                        engine_id="credentio_native_c",
-                        engine_name="Google Credentio (C-ABI)",
+        for file_path in files:
+            if not file_path.is_file():
+                reports.append(
+                    ProvenanceReport(
+                        asset_path=str(file_path),
+                        engine_id="dispatcher",
+                        engine_name="Dispatcher",
                         has_credentials=False,
-                        badge=BadgeState.UNSIGNED,
-                        elapsed_seconds=elapsed,
-                        core_seconds=core_secs,
-                        byte_size=file_path.stat().st_size,
-                        media_type=media_type
+                        badge=BadgeState.INVALID,
+                        elapsed_seconds=0.0,
+                        error_message=f"File not found: {file_path}",
                     )
+                )
+                continue
 
-                raw_json = ffi.string(raw_json_ptr).decode("utf-8")
-                lib.cr_string_free(raw_json_ptr)
+            if file_path.suffix.lower() == ".json":
+                reports.append(inspect_media_fallback(file_path, forced_media_type=media_type))
+                continue
 
-                rep = parse_crjson(raw_json, media_type=media_type, elapsed_seconds=elapsed, core_seconds=core_secs, asset_path=str(file_path.resolve()))
-                rep.byte_size = file_path.stat().st_size
-                rep.engine_id = "credentio_native_c"
-                rep.engine_name = "Google Credentio (C-ABI)"
-                return rep
+            # Tier 1: credentialctl CLI
+            if use_credentialctl and credentialctl_bin:
+                try:
+                    reports.append(
+                        inspect_with_credentialctl(
+                            file_path=file_path,
+                            credentialctl_bin=credentialctl_bin,
+                            media_type=media_type,
+                            skip_trust=skip_trust,
+                        )
+                    )
+                    continue
+                except CredentialctlInitError as exc:
+                    if engine == "credentialctl":
+                        raise NativeEngineUnavailableError(str(exc)) from exc
+                    print(
+                        f"Warning: credentialctl failed to initialize ({exc}); "
+                        "trying libcredentio_c ctypes engine.",
+                        file=sys.stderr,
+                    )
+                    use_credentialctl = False
+                    if native_loaded is None and engine == "auto":
+                        native_loaded = _load_native_lib()
+                    use_native_ctypes = bool(native_loaded)
+                    if require_native and not use_native_ctypes:
+                        raise NativeEngineUnavailableError(
+                            "credentialctl failed to initialize and libcredentio_c was not found."
+                        ) from exc
 
-        _native_validator_cls = DynamicNativeValidator
-        return _native_validator_cls
-    except Exception:
-        return None
+            # Tier 2: libcredentio_c via stdlib ctypes
+            if use_native_ctypes and native_loaded:
+                try:
+                    if native_validator is None:
+                        lib, _lib_path, ver = native_loaded
+                        native_validator = CtypesNativeValidator(
+                            lib=lib,
+                            version_str=ver,
+                            claim_signer_trust_pem=claim_signer_pem,
+                            tsa_trust_pem=tsa_pem,
+                            skip_trust_checks=skip_trust,
+                        )
+                    reports.append(native_validator.validate_file(file_path, media_type=media_type))
+                    continue
+                except Exception as exc:
+                    if engine == "native" or require_native:
+                        raise NativeEngineUnavailableError(
+                            f"Native libcredentio_c initialization/validation error: {exc}"
+                        ) from exc
+                    print(
+                        f"Warning: Native libcredentio_c failed ({exc}); "
+                        "falling back to unverified pure-Python heuristic scan.",
+                        file=sys.stderr,
+                    )
+                    use_native_ctypes = False
 
-# ============================================================================
-# 5. Core Inspection Dispatcher
-# ============================================================================
+            # Tier 3: Pure-Python heuristic fallback (UNVERIFIED)
+            if require_native:
+                raise NativeEngineUnavailableError(
+                    "Native C2PA verification required (--require-native), "
+                    "but no native engine is available."
+                )
+            if not warned_fallback and engine != "fallback":
+                print(
+                    "Warning: Neither credentialctl nor libcredentio_c is available; "
+                    "running unverified pure-Python container heuristics (badges will report "
+                    "UNVERIFIED instead of SIGNED). Install credentialctl "
+                    "(brew install ghchinoy/tap/credentialctl) or run scripts/fetch_native_lib.sh.",
+                    file=sys.stderr,
+                )
+                warned_fallback = True
+            reports.append(inspect_media_fallback(file_path, forced_media_type=media_type))
+    finally:
+        if native_validator is not None:
+            native_validator.close()
+
+    return reports
+
 
 def inspect_file(
     file_path: Path,
     media_type: Optional[str] = None,
     claim_signer_pem: Optional[str] = None,
     tsa_pem: Optional[str] = None,
-    skip_trust: bool = True
+    skip_trust: bool = True,
+    engine: str = "auto",
+    require_native: bool = False,
 ) -> ProvenanceReport:
-    """Inspects a single asset using native Credentio or container fallback."""
-    if not file_path.is_file():
-        return ProvenanceReport(
-            asset_path=str(file_path),
-            engine_id="dispatcher",
-            engine_name="Dispatcher",
-            has_credentials=False,
-            badge=BadgeState.INVALID,
-            elapsed_seconds=0.0,
-            error_message=f"File not found: {file_path}"
-        )
+    """Inspects a single asset using the tri-tier engine hierarchy."""
+    return inspect_files(
+        files=[file_path],
+        media_type=media_type,
+        claim_signer_pem=claim_signer_pem,
+        tsa_pem=tsa_pem,
+        skip_trust=skip_trust,
+        engine=engine,
+        require_native=require_native,
+    )[0]
 
-    # 1. Try Native Credentio Engine
-    native_cls = _get_native_validator()
-    if native_cls is not None and file_path.suffix.lower() != ".json":
-        try:
-            with native_cls(
-                claim_signer_trust_pem=claim_signer_pem,
-                tsa_trust_pem=tsa_pem,
-                skip_trust_checks=skip_trust
-            ) as v:
-                return v.validate_file(file_path, media_type=media_type)
-        except Exception:
-            pass
-
-    # 2. Fall back to pure-Python Credentio container inspector
-    return inspect_media_fallback(file_path)
 
 # ============================================================================
-# 6. Formatting & CLI Presentation
+# 7. Formatting & CLI Presentation
 # ============================================================================
 
 def format_asset_detail(report: ProvenanceReport) -> str:
@@ -768,17 +1354,19 @@ def format_asset_detail(report: ProvenanceReport) -> str:
         if m.ai_provenance:
             ai = m.ai_provenance
             lines.append("-" * 68)
-            lines.append("  AI Provenance & Training Consent:")
+            lines.append("  Digital Source & AI Provenance:")
             if "digital_source_type" in ai:
                 lines.append(f"  Source Type: {ai['digital_source_type']}")
             if "generative_model" in ai:
-                model_str = f"{ai['generative_model'].get('name', '')} {ai['generative_model'].get('version', '')}".strip()
+                model_str = (
+                    f"{ai['generative_model'].get('name', '')} "
+                    f"{ai['generative_model'].get('version', '')}"
+                ).strip()
                 lines.append(f"  Model:       {model_str}")
             if "prompt" in ai:
                 lines.append(f"  Prompt:      \"{ai['prompt']}\"")
             if "training_mining" in ai:
-                tm = ai["training_mining"]
-                lines.append(f"  Training:    {tm}")
+                lines.append(f"  Training:    {ai['training_mining']}")
 
         if m.validation_statuses:
             lines.append("-" * 68)
@@ -794,16 +1382,18 @@ def format_asset_detail(report: ProvenanceReport) -> str:
     lines.append("=" * 68)
     return "\n".join(lines)
 
+
 def format_batch_table(reports: List[ProvenanceReport]) -> str:
     """Formatted tabular summary for multiple assets."""
     lines = [
-        "=" * 100,
-        f"{'STATUS':<10} {'ASSET':<26} {'FORMAT':<14} {'GENERATOR':<22} {'AI ATTRIBUTION':<24}",
-        "=" * 100,
+        "=" * 102,
+        f"{'STATUS':<12} {'ASSET':<26} {'FORMAT':<14} {'GENERATOR':<22} {'AI ATTRIBUTION':<24}",
+        "=" * 102,
     ]
 
     signed_count = 0
     unsigned_count = 0
+    unverified_count = 0
     invalid_count = 0
     ai_count = 0
 
@@ -812,6 +1402,8 @@ def format_batch_table(reports: List[ProvenanceReport]) -> str:
             signed_count += 1
         elif r.badge == BadgeState.UNSIGNED:
             unsigned_count += 1
+        elif r.badge == BadgeState.UNVERIFIED:
+            unverified_count += 1
         else:
             invalid_count += 1
 
@@ -825,9 +1417,10 @@ def format_batch_table(reports: List[ProvenanceReport]) -> str:
             m = r.active_manifest
             if m.claim_generator:
                 gen = m.claim_generator[:20] + ".." if len(m.claim_generator) > 22 else m.claim_generator
-            if m.ai_provenance:
+            if is_ai_attributed(m):
                 ai_count += 1
-                dst = m.ai_provenance.get("digital_source_type", "")
+            if m.ai_provenance:
+                dst = str(m.ai_provenance.get("digital_source_type", ""))
                 if "trainedAlgorithmicMedia" in dst:
                     ai_str = "AI Generated"
                 elif "composite" in dst:
@@ -840,19 +1433,21 @@ def format_batch_table(reports: List[ProvenanceReport]) -> str:
                 else:
                     ai_str = "AI Metadata"
 
-        lines.append(f"{r.badge.value.upper():<10} {name:<26} {fmt:<14} {gen:<22} {ai_str:<24}")
+        lines.append(f"{r.badge.value.upper():<12} {name:<26} {fmt:<14} {gen:<22} {ai_str:<24}")
 
-    lines.append("=" * 100)
+    lines.append("=" * 102)
     total = len(reports)
     lines.extend([
         f"Total Scanned: {total}",
         f"  SIGNED:      {signed_count} ({signed_count / max(1, total) * 100:.1f}%)",
+        f"  UNVERIFIED:  {unverified_count} ({unverified_count / max(1, total) * 100:.1f}%)",
         f"  UNSIGNED:    {unsigned_count} ({unsigned_count / max(1, total) * 100:.1f}%)",
         f"  INVALID:     {invalid_count} ({invalid_count / max(1, total) * 100:.1f}%)",
         f"  AI ATTR:     {ai_count} ({ai_count / max(1, total) * 100:.1f}%)",
-        "=" * 100,
+        "=" * 102,
     ])
     return "\n".join(lines)
+
 
 def to_dict_report(report: ProvenanceReport) -> Dict[str, Any]:
     """Converts a ProvenanceReport to JSON-serializable dictionary."""
@@ -869,6 +1464,7 @@ def to_dict_report(report: ProvenanceReport) -> Dict[str, Any]:
         "elapsed_seconds": report.elapsed_seconds,
         "core_seconds": report.core_seconds,
         "error_message": report.error_message,
+        "ai_attributed": is_ai_attributed(m),
         "active_manifest": {
             "label": m.label,
             "title": m.title,
@@ -887,38 +1483,61 @@ def to_dict_report(report: ProvenanceReport) -> Dict[str, Any]:
                 {
                     "code": s.code,
                     "explanation": s.explanation,
-                    "severity": s.severity.value
-                } for s in m.validation_statuses
-            ]
-        } if m else None
+                    "severity": s.severity.value,
+                }
+                for s in m.validation_statuses
+            ],
+        } if m else None,
     }
 
+
 # ============================================================================
-# 7. Main Entry Point
+# 8. Main Entry Point
 # ============================================================================
 
 def main(args: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="inspect_c2pa.py",
-        description="Google Credentio C2PA Content Credentials Inspector & Batch Auditor"
+        description="Google Credentio C2PA Content Credentials Inspector & Batch Auditor",
     )
     parser.add_argument("targets", nargs="*", help="File paths, glob patterns, or directories to inspect")
     parser.add_argument("--dir", "-d", type=Path, default=None, help="Directory to inspect")
     parser.add_argument("--recursive", "-r", action="store_true", help="Recursively scan subdirectories")
     parser.add_argument("--json", action="store_true", help="Output machine-readable structured JSON")
     parser.add_argument("--summary-only", action="store_true", help="Output aggregate metrics table only")
-    parser.add_argument("--filter", choices=["all", "signed", "unsigned", "invalid", "ai-only"], default="all", help="Filter output by status")
+    parser.add_argument(
+        "--filter",
+        choices=["all", "signed", "unsigned", "unverified", "invalid", "ai-only"],
+        default="all",
+        help="Filter output by status",
+    )
     parser.add_argument("--media-type", "-m", type=str, default=None, help="Force explicit media type")
     parser.add_argument("--claim-signer-trust", type=Path, default=None, help="Path to claim signer trust PEM")
     parser.add_argument("--tsa-trust", type=Path, default=None, help="Path to TSA trust PEM")
-    parser.add_argument("--skip-trust-checks", action="store_true", default=True, help="Skip trust anchor checks")
+    parser.add_argument(
+        "--skip-trust-checks",
+        action="store_true",
+        default=True,
+        help="Skip trust anchor checks (default when no trust PEM files are supplied)",
+    )
+    parser.add_argument(
+        "--engine",
+        choices=["auto", "credentialctl", "native", "fallback"],
+        default="auto",
+        help="Inspection engine: auto (credentialctl -> libcredentio_c -> fallback), credentialctl, native, or fallback",
+    )
+    parser.add_argument(
+        "--require-native",
+        action="store_true",
+        help="Fail with exit code 3 instead of falling back to unverified pure-Python heuristics",
+    )
 
     parsed = parser.parse_args(args)
 
     # 1. Collect target files
     candidate_paths: List[Path] = []
+    explicit_missing: List[str] = []
 
-    # Positional targets (paths or globs)
     for t in parsed.targets:
         if any(c in t for c in ("*", "?", "[")):
             for match in glob.glob(t, recursive=parsed.recursive):
@@ -931,23 +1550,28 @@ def main(args: Optional[List[str]] = None) -> int:
                 candidate_paths.append(p)
             elif p.is_dir():
                 pattern = "**/*" if parsed.recursive else "*"
-                for child in p.glob(pattern):
+                for child in sorted(p.glob(pattern)):
                     if child.is_file():
                         candidate_paths.append(child)
+            else:
+                explicit_missing.append(t)
 
-    # Directory option
+    if explicit_missing:
+        for missing in explicit_missing:
+            print(f"Error: Path not found: {missing}", file=sys.stderr)
+        return 3
+
     if parsed.dir:
         if not parsed.dir.is_dir():
             print(f"Error: Directory not found: {parsed.dir}", file=sys.stderr)
             return 3
         pattern = "**/*" if parsed.recursive else "*"
-        for child in parsed.dir.glob(pattern):
+        for child in sorted(parsed.dir.glob(pattern)):
             if child.is_file():
                 candidate_paths.append(child)
 
-    # Deduplicate while preserving order
     seen = set()
-    files_to_inspect = []
+    files_to_inspect: List[Path] = []
     for p in candidate_paths:
         resolved = str(p.resolve())
         if resolved not in seen:
@@ -962,35 +1586,42 @@ def main(args: Optional[List[str]] = None) -> int:
         return 3
 
     # 2. Read trust anchor files if provided
-    claim_pem = parsed.claim_signer_trust.read_text("utf-8") if parsed.claim_signer_trust else None
-    tsa_pem = parsed.tsa_trust.read_text("utf-8") if parsed.tsa_trust else None
+    try:
+        claim_pem = parsed.claim_signer_trust.read_text("utf-8") if parsed.claim_signer_trust else None
+        tsa_pem = parsed.tsa_trust.read_text("utf-8") if parsed.tsa_trust else None
+    except OSError as exc:
+        print(f"Error: Failed to read trust PEM file: {exc}", file=sys.stderr)
+        return 3
     skip_trust = False if (claim_pem or tsa_pem) else parsed.skip_trust_checks
 
     # 3. Perform inspections
-    reports: List[ProvenanceReport] = []
-    for file_path in files_to_inspect:
-        rep = inspect_file(
-            file_path=file_path,
+    try:
+        reports = inspect_files(
+            files=files_to_inspect,
             media_type=parsed.media_type,
             claim_signer_pem=claim_pem,
             tsa_pem=tsa_pem,
-            skip_trust=skip_trust
+            skip_trust=skip_trust,
+            engine=parsed.engine,
+            require_native=parsed.require_native,
         )
-        reports.append(rep)
+    except NativeEngineUnavailableError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 3
 
     # 4. Filter results if requested
-    filtered_reports = []
+    filtered_reports: List[ProvenanceReport] = []
     for r in reports:
         if parsed.filter == "signed" and r.badge != BadgeState.SIGNED:
             continue
         if parsed.filter == "unsigned" and r.badge != BadgeState.UNSIGNED:
             continue
+        if parsed.filter == "unverified" and r.badge != BadgeState.UNVERIFIED:
+            continue
         if parsed.filter == "invalid" and r.badge != BadgeState.INVALID:
             continue
-        if parsed.filter == "ai-only":
-            is_ai = bool(r.active_manifest and r.active_manifest.ai_provenance)
-            if not is_ai:
-                continue
+        if parsed.filter == "ai-only" and not is_ai_attributed(r.active_manifest):
+            continue
         filtered_reports.append(r)
 
     # 5. Emit formatted output
@@ -999,13 +1630,14 @@ def main(args: Optional[List[str]] = None) -> int:
             "total_scanned": len(reports),
             "reported_count": len(filtered_reports),
             "signed_count": sum(1 for r in reports if r.badge == BadgeState.SIGNED),
+            "unverified_count": sum(1 for r in reports if r.badge == BadgeState.UNVERIFIED),
             "unsigned_count": sum(1 for r in reports if r.badge == BadgeState.UNSIGNED),
             "invalid_count": sum(1 for r in reports if r.badge == BadgeState.INVALID),
-            "ai_attributed_count": sum(1 for r in reports if (r.active_manifest and r.active_manifest.ai_provenance)),
+            "ai_attributed_count": sum(1 for r in reports if is_ai_attributed(r.active_manifest)),
         }
         output_payload = {
             "summary": summary_stats,
-            "assets": [to_dict_report(r) for r in filtered_reports]
+            "assets": [to_dict_report(r) for r in filtered_reports],
         }
         print(json.dumps(output_payload, indent=2))
     elif len(reports) == 1 and not parsed.summary_only and parsed.filter == "all":
@@ -1016,9 +1648,13 @@ def main(args: Optional[List[str]] = None) -> int:
     # 6. Exit code semantics
     if any(r.badge == BadgeState.INVALID for r in reports):
         return 2
-    if parsed.filter == "signed" and any(r.badge == BadgeState.UNSIGNED for r in reports):
+    if len(reports) == 1 and not parsed.dir and parsed.filter == "all":
+        if reports[0].badge in (BadgeState.UNSIGNED, BadgeState.UNVERIFIED):
+            return 1
+    if parsed.filter == "signed" and any(r.badge != BadgeState.SIGNED for r in reports):
         return 1
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
