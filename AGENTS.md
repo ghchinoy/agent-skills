@@ -61,6 +61,10 @@ Adding a plugin, skill, script, or reference now passes the static tests automat
   The loader's `adviseDeadPointers` (`[D4]`) rule treats any inline backtick code span (` `...` `) starting with `scripts/`, `references/`, or `assets/` as a literal file path on disk.
   - **DO NOT** put CLI arguments inside a bare inline span (e.g., `` `scripts/my-tool.sh --flag` `` will fail `[D4]`).
   - **DO** prefix inline CLI invocations with `./` (e.g., `` `./scripts/my-tool.sh --flag` ``) or place them in fenced ` ```bash ` code blocks, reserving bare `` `scripts/my-tool.sh` `` spans for referring to the file itself.
+- **Executable permissions (`+x`) on all skill scripts**:
+  `./scripts/validate-plugins.sh` enforces executable permissions (`+x`) on **every** file under `plugins/<plugin>/skills/<skill>/scripts/`, including unit test files such as `test_*.py`. Always run `chmod +x` after creating or syncing script files.
+- **Cross-repo mirrored plugins (`c2pa-inspector`)**:
+  `plugins/c2pa-inspector/` is maintained byte-for-byte with [`ghchinoy/credentio-contributions`](https://github.com/ghchinoy/credentio-contributions) (`plugins/c2pa-inspector/`). Sync edits cleanly across both repositories, preserve `+x` script permissions, and verify parity with `diff -rq`.
 - **Do not assert hardcoded scalar counts for catalog populations**:
   Never assert literal integers for total catalog items (e.g., `pages.length === 87`, `scripts.length === 25`, `population === 91`). Instead, assert:
   1. Dynamic derivations: `assert.equal(pages.length, routes.length)` against `sourceRoutes()`.
@@ -93,10 +97,10 @@ Adding a plugin, skill, script, or reference now passes the static tests automat
   npm run test:fast --prefix site
   ```
 - **Full Sequential Verification (CI / Pre-Release)**:
-  Runs plugin spec validation, Astro typechecking, and the full sequential test suite including mutation testing and isolated Astro build subprocesses (`build-e2e.test.mjs` and `advisories.test.mjs`):
+  Runs plugin spec validation, Astro typechecking, and the full sequential test suite including mutation testing and isolated Astro build subprocesses (`build-e2e.test.mjs` and `advisories.test.mjs`). If the default system `python3` does not have `PyYAML` installed globally, invoke the validator via `uv run --with pyyaml`:
   ```bash
   export TMPDIR="$HOME/.tmp"
-  ./scripts/validate-plugins.sh && npm test --prefix site
+  uv run --with pyyaml ./scripts/validate-plugins.sh && npm test --prefix site
   ```
 
 
