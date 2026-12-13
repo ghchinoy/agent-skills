@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "beads-workflow",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Tools and workflows for the beads (bd) Dolt-powered issue tracking ecosystem, including plan stress-testing, Antigravity /swarm multi-wave orchestration, and Dolt diagnostics and repairs.",
   "author": {
     "name": "ghchinoy",
