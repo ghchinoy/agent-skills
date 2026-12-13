@@ -91,7 +91,7 @@ The repository is organized into 18 thematic plugins under `plugins/`:
 
 ### 14. 🛡️ C2PA Inspector (`plugins/c2pa-inspector`)
 *C2PA Content Credentials inspection, cryptographic verification, and batch auditing.*
-- **`c2pa-inspect`**: Audits single media assets, batches, or directories for C2PA Content Credentials, cryptographic signatures, provenance assertions, AI generation metadata, and digital tampering. Built on Google Credentio data models and C-ABI wrapper architecture with a pure-Python container fallback. Includes dual-engine inspector CLI (`scripts/inspect_c2pa.py`), prebuilt native library fetcher (`scripts/fetch_native_lib.sh`), C2PA specification guides, and sample fixtures.
+- **`c2pa-inspect`**: Audits single media assets, batches, or directories for C2PA Content Credentials, cryptographic signatures, provenance assertions, AI generation metadata, and digital tampering. Built on Google Credentio via `ghchinoy/credentio-contributions` and `ghchinoy/credentialctl` with a tri-tier engine (`credentialctl` CLI -> native `libcredentio_c` via stdlib `ctypes` -> `UNVERIFIED` pure-Python container heuristic fallback). Includes inspector CLI (`scripts/inspect_c2pa.py`), prebuilt native library fetcher (`scripts/fetch_native_lib.sh`), unit tests (`scripts/test_inspect_c2pa.py`), C2PA specification guides, and sample fixtures.
 
 ### 15. 🚀 Scion Platform (`plugins/scion-platform`)
 *Scion platform administration, Hub authorization diagnostics, zero-downtime agent token re-minting, fleet model assessment, live model patching, and server lifecycle operations.*

@@ -36,7 +36,7 @@ C2PA defines an open technical standard that enables creators and publishers to 
 C2PA packages manifests inside ISO/IEC 19566-5 JPEG Universal Metadata Box Format (JUMBF) structures:
 
 - **JPEG:** APP11 application markers (`0xFFEB`) with JUMBF superbox encapsulation (`0x6A756D62`).
-- **PNG:** Dedicated chunk types `caPt` (Content Authenticity Passthrough) or `caPI`.
+- **PNG:** Dedicated chunk types `caBX`, `caPt` (Content Authenticity Passthrough), or `caPI`.
 - **MP4 / MOV:** ISOBMFF `uuid` box keyed to C2PA UUID `d8f03db5-4c9b-4263-8e54-11351c7b73d9`, or root `c2pa` box.
 - **WebP:** RIFF container with a `JUMB` chunk identifier.
 - **AVIF / HEIC:** BMFF item references referencing the `c2pa` metadata item.

@@ -1,6 +1,6 @@
 # C2PA Inspector Plugin (`c2pa-inspector`)
 
-An [Agent Plugins v1.0.0](https://github.com/agentplugins/agent-plugins-spec) package providing comprehensive C2PA (Coalition for Content Provenance and Authenticity) Content Credentials inspection, verification, and batch auditing capabilities for AI agents and developers.
+An [Agent Plugins v1.0.0](https://github.com/agentplugins/agent-plugins-spec) package providing C2PA (Coalition for Content Provenance and Authenticity) Content Credentials inspection, cryptographic verification, and batch auditing for AI agents and developers.
 
 > **Disclaimer:** This project is an open-source community contribution and is not an officially supported Google product.
 
@@ -8,15 +8,18 @@ An [Agent Plugins v1.0.0](https://github.com/agentplugins/agent-plugins-spec) pa
 
 ## Overview
 
-The `c2pa-inspector` plugin enables autonomous agents and command-line developers to inspect media assets (images, videos, audio, and documents) for embedded C2PA provenance metadata. Built on [Google Credentio](https://mediaprovenance.googlesource.com/credentio/), it audits cryptographic assertions, claim generators, signing certificates, and AI generation/training flags.
+The `c2pa-inspector` plugin enables autonomous agents and command-line developers to inspect media assets (images, videos, audio, and documents) for embedded C2PA provenance metadata. Built on [Google Credentio](https://mediaprovenance.googlesource.com/credentio/) via [`ghchinoy/credentio-contributions`](https://github.com/ghchinoy/credentio-contributions) and [`ghchinoy/credentialctl`](https://github.com/ghchinoy/credentialctl), it audits cryptographic assertions, claim generators, signing certificates, and AI generation or training flags.
 
 ### Key Capabilities
 
 - **Single and Multi-Asset Auditing:** Inspect single files, explicit lists of paths, or entire directory trees recursively.
-- **Dual-Engine Execution:** Uses native Google Credentio C-ABI (`v0.3.0`) via CFFI for complete cryptographic trust validation (including C2PA 2.2/2.4/2.5 and post-quantum `ML-DSA-44/65/87` COSE signatures) when available, paired with a zero-dependency pure-Python media container and JUMBF parser fallback.
-- **AI Provenance and Training Consent:** Detects generative AI attribution (`trainedAlgorithmicMedia`), generative model prompts and metadata, and training/mining restrictions (`c2pa.ai_generative_training`, `cawg.data_mining`).
+- **Tri-Tier Engine Cascade:**
+  1. **`credentialctl` CLI (`v0.3.0+`):** Runs automatically when installed on `PATH`, passes `--claim-signer-trust` and `--tsa-trust` PEM flags directly on `credentialctl v0.3.1+`, and unlocks local PKI generation (`keygen`) and in-process C2PA `sign`.
+  2. **Native Google Credentio C-ABI (`libcredentio_c` `v0.3.0+`) via Python stdlib `ctypes`:** Requires zero pip dependencies and performs full cryptographic validation (C2PA 2.2/2.4/2.5, RSA/ECDSA/EdDSA, post-quantum `ML-DSA-44/65/87`, and custom PEM trust anchors).
+  3. **Pure-Python Heuristic Fallback:** Performs format-scoped container inspection (JPEG APP11, PNG `caBX`/`caPt`/`caPI`, RIFF `JUMB`/`C2PA`, ISOBMFF UUID, and OOXML ZIP entries), reports **`UNVERIFIED`** instead of `SIGNED`, and supports `--require-native` to refuse fallback in CI and security workflows.
+- **AI Provenance and Training Consent:** Detects generative AI attribution (`trainedAlgorithmicMedia`, `compositeWithTrainedAlgorithmicMedia`), generative model prompts and metadata, and training/mining restrictions (`c2pa.ai_generative_training`, `cawg.data_mining`) while excluding human `digitalCapture` from `--filter ai-only`.
 - **Agent-Ready JSON:** Generates structured JSON output optimized for tool-calling agents and automated evaluation pipelines.
-- **Specification Conformance:** Fully conforms to the Agent Plugins v1.0.0 Specification and Agent Skills Specification.
+- **Specification Conformance:** Conforms to the Agent Plugins v1.0.0 Specification and Agent Skills Specification.
 
 ---
 
@@ -31,8 +34,9 @@ c2pa-inspector/
     └── c2pa-inspect/         # Core inspection skill
         ├── SKILL.md          # Skill definition and agent instructions
         ├── scripts/
-        │   ├── inspect_c2pa.py       # Dual-engine CLI and batch inspector
-        │   └── fetch_native_lib.sh   # Prebuilt libcredentio_c binary fetcher
+        │   ├── inspect_c2pa.py       # Tri-tier CLI and batch inspector
+        │   ├── fetch_native_lib.sh   # Prebuilt libcredentio_c binary fetcher
+        │   └── test_inspect_c2pa.py  # Stdlib unittest suite
         ├── references/
         │   ├── c2pa-spec-guide.md    # C2PA assertions, schemas, and taxonomies
         │   ├── badge-states.md       # Validation criteria and status semantics
@@ -47,10 +51,26 @@ c2pa-inspector/
 
 ## Quick Start
 
+### 0. Enable Native Cryptographic Verification (Recommended)
+
+Install `credentialctl` via Homebrew (macOS/Linux):
+
+```bash
+brew install ghchinoy/tap/credentialctl
+```
+
+Or fetch the prebuilt `libcredentio_c` shared library (`linux-amd64`, `darwin-arm64`, zero pip deps required):
+
+```bash
+./skills/c2pa-inspect/scripts/fetch_native_lib.sh
+```
+
 ### 1. Inspect a Single Asset
 
 ```bash
 python3 skills/c2pa-inspect/scripts/inspect_c2pa.py sample.jpg
+# Fail loudly if neither credentialctl nor libcredentio_c is available:
+python3 skills/c2pa-inspect/scripts/inspect_c2pa.py --require-native sample.jpg
 ```
 
 ### 2. Inspect a Directory with Recursive Scanning
@@ -68,11 +88,17 @@ python3 skills/c2pa-inspect/scripts/inspect_c2pa.py asset1.jpg asset2.png --json
 ### 4. Filter by Provenance Status
 
 ```bash
-# Filter only assets with AI attribution or generative provenance
+# Filter only assets with generative AI attribution or training opt-outs
 python3 skills/c2pa-inspect/scripts/inspect_c2pa.py --dir ./assets --filter ai-only
 
 # Filter only unsigned assets requiring credentials
 python3 skills/c2pa-inspect/scripts/inspect_c2pa.py --dir ./assets --filter unsigned
+```
+
+### 5. Sign Assets Locally (via `credentialctl`)
+
+```bash
+credentialctl sign artwork.png -o artwork_signed.png --source-type ai --ai-opt-out --json
 ```
 
 ---
@@ -82,7 +108,7 @@ python3 skills/c2pa-inspect/scripts/inspect_c2pa.py --dir ./assets --filter unsi
 | Format | Extensions | Detection Method |
 |---|---|---|
 | JPEG | `.jpg`, `.jpeg` | APP11 marker (`0xFFEB`) JUMBF superbox |
-| PNG | `.png` | `caPt` / `caPI` chunk |
+| PNG | `.png` | `caBX` / `caPt` / `caPI` chunk |
 | GIF | `.gif` | Application extension / JUMBF superbox |
 | TIFF / DNG | `.tif`, `.tiff`, `.dng` | TIFF header / DNG tag inspection |
 | WebP | `.webp` | RIFF `JUMB` / `C2PA` chunk |
