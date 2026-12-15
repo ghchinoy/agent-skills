@@ -319,8 +319,11 @@ export async function buildSitePages(opts) {
       `- **${counts.unroutedResources} further resource entries** — scripts, assets and` +
         " non-markdown references — listed by real filename and linked to GitHub rather than" +
         " rewritten into pages.",
-      `- **${counts.mcpPlugins} MCP servers**: no plugin here declares the \`mcp.json\` fixed` +
-        " location. See [the standards](" + base + "/about/standards/).",
+      counts.mcpPlugins === 0
+        ? `- **0 plugins with \`mcp.json\`**: no plugin here declares the \`mcp.json\` fixed` +
+          " location. See [the standards](" + base + "/about/standards/)."
+        : `- **${counts.mcpPlugins} ${counts.mcpPlugins === 1 ? "plugin declares" : "plugins declare"} \`mcp.json\`**: ` +
+          `the Agent Plugins fixed location for MCP servers. See [the standards](${base}/about/standards/).`,
       "",
       "## Where to go",
       "",
@@ -451,11 +454,11 @@ export async function buildSitePages(opts) {
           "",
         ];
       }),
-      "## This catalog is skills-only",
+      counts.mcpPlugins === 0 ? "## This catalog is skills-only" : "## What this catalog declares",
       "",
       "Agent Plugins fixes two locations inside a plugin root: `skills/` and `mcp.json`.",
       `This build probed both for all ${counts.plugins} declared plugins and found`,
-      `${counts.skills} skills and ${counts.mcpPlugins} MCP servers —`,
+      `${counts.skills} skills across ${counts.plugins} plugins:`,
       `${counts.mcpPlugins} of the ${counts.plugins} plugins declare an \`mcp.json\`, and`,
       `${counts.extensionPlugins} of the ${counts.plugins} declare a manifest`,
       "`extensions` field. Those are counts from the build that produced this page, not",

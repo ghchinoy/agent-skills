@@ -179,6 +179,14 @@
         "./plugins/oscal-compliance/skills/oscal-assess",
         "./plugins/oscal-compliance/skills/oscal-review"
       ]
+    },
+    {
+      "name": "go-formal-verification",
+      "source": "./plugins/go-formal-verification",
+      "description": "Formal verification of Go packages in Lean 4 via go2lean: preflight dependency audits, //lean: contract authoring, GoM monad proof completion with optional lean-lsp-mcp integration, and zero-sorry verification gates.",
+      "skills": [
+        "./plugins/go-formal-verification/skills/go2lean-verify"
+      ]
     }
   ]
 }

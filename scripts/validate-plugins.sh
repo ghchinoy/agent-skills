@@ -68,6 +68,67 @@ for plugin_dir in plugins/*; do
   else
     ok "Plugin '$plugin_name' manifest name matches directory name"
   fi
+
+  # Optional Agent Plugins v1.0.0 §7.2 mcp.json validation
+  mcp_manifest="$plugin_dir/mcp.json"
+  if [ -f "$mcp_manifest" ]; then
+    mcp_res="$(python3 -c "
+import json, sys
+path = '$mcp_manifest'
+errors = []
+try:
+    with open(path, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+except Exception as e:
+    print(json.dumps({'errors': [f'invalid JSON: {e}']}))
+    sys.exit(0)
+
+if not isinstance(data, dict):
+    print(json.dumps({'errors': ['mcp.json root must be a JSON object']}))
+    sys.exit(0)
+
+expected_schema = 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json'
+if data.get('\$schema') != expected_schema:
+    errors.append(f'invalid or missing \$schema: {data.get(\"\$schema\")!r}')
+
+extra = set(data.keys()) - {'\$schema', 'mcpServers'}
+if extra:
+    errors.append(f'unexpected top-level field(s): {sorted(extra)}')
+
+servers = data.get('mcpServers')
+if not isinstance(servers, dict):
+    errors.append('missing or non-object mcpServers')
+else:
+    allowed_types = {'stdio', 'streamable-http', 'sse'}
+    for sname, cfg in servers.items():
+        if not isinstance(cfg, dict):
+            errors.append(f'server {sname!r} must be an object')
+            continue
+        stype = cfg.get('type')
+        if stype not in allowed_types:
+            errors.append(f'server {sname!r} has invalid type {stype!r}')
+        if stype == 'stdio' and (not isinstance(cfg.get('command'), str) or not cfg.get('command')):
+            errors.append(f'stdio server {sname!r} missing non-empty command')
+        if stype in {'streamable-http', 'sse'} and (not isinstance(cfg.get('url'), str) or not cfg.get('url')):
+            errors.append(f'{stype} server {sname!r} missing non-empty url')
+        env = cfg.get('env')
+        if isinstance(env, dict):
+            for forbidden in ('PLUGIN_ROOT', 'PLUGIN_DATA'):
+                if forbidden in env:
+                    errors.append(f'server {sname!r} env must not set reserved key {forbidden}')
+
+print(json.dumps({'errors': errors, 'count': len(servers) if isinstance(servers, dict) else 0}))
+" 2>/dev/null || echo '{"errors": ["python execution failed"]}')"
+    mcp_err_count="$(echo "$mcp_res" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get('errors', [])))" 2>/dev/null || echo 1)"
+    if [ "$mcp_err_count" -gt 0 ]; then
+      while IFS= read -r err_msg; do
+        [ -n "$err_msg" ] && err "Plugin '$plugin_name' mcp.json: $err_msg"
+      done < <(echo "$mcp_res" | python3 -c "import json,sys; [print(e) for e in json.load(sys.stdin).get('errors', [])]")
+    else
+      mcp_srv_count="$(echo "$mcp_res" | python3 -c "import json,sys; print(json.load(sys.stdin).get('count', 0))" 2>/dev/null || echo 0)"
+      ok "Plugin '$plugin_name' mcp.json valid ($mcp_srv_count server(s), Agent Plugins 1.0.0)"
+    fi
+  fi
 done
 
 info "3. Validating Agent Skills (SKILL.md)"

@@ -323,8 +323,13 @@ const STANDARDS_CEILING = 2200;
  * silent drift of forty characters against eighty-seven of headroom is not a
  * rounding error. Editing this page is a one-number follow-up with the new value
  * printed in the failure message.
+ * Re-priced when the catalog graduated from 0 to >=1 plugins declaring mcp.json
+ * (replacing the static "This catalog is skills-only" heading with
+ * "What this catalog declares"):
+ *
+ *   page 2111 · ceiling 2200 · HEADROOM 89 CHARACTERS · ratio 1.042
  */
-const STANDARDS_MEASURED = 2113;
+const STANDARDS_MEASURED = 2111;
 
 test("AC10: /about/standards/ links both standards, at their own homes", async () => {
   const page = pageAt(await distContentPages(), "about/standards");
@@ -343,11 +348,11 @@ test("AC10: /about/standards/ links both standards, at their own homes", async (
   );
 });
 
-test("AC10: the skills-only claim is a MEASUREMENT, and the measurement is zero", async () => {
+test("AC10: the mcp.json count is a MEASUREMENT, verified against the repository", async () => {
   // The claim has two halves and both are checked against the repository:
-  // the page must say zero MCP servers, and there must in fact be zero. A page
-  // that said "0" while a plugin shipped an mcp.json would be the fabrication
-  // this whole site is built to avoid.
+  // the rendered count and heading must match what is actually on disk. A page
+  // that claimed "skills-only" while a plugin shipped an mcp.json would be the
+  // fabrication this whole site is built to avoid.
   const { plugins } = await sourceRoutes();
   const withMcp = [];
   for (const p of plugins) {
@@ -355,26 +360,52 @@ test("AC10: the skills-only claim is a MEASUREMENT, and the measurement is zero"
       await readFile(join(repoRoot, "plugins", p, "mcp.json"), "utf8");
       withMcp.push(p);
     } catch {
-      /* Agent Plugins §6.1 fixes the location; absence is the normal case. */
+      /* Agent Plugins §6.1 fixes the location; absence is permitted. */
     }
   }
-  // Independently measured, with its denominator.
-  assert.deepEqual(withMcp, [], `${withMcp.length} of ${plugins.length} plugins declare an mcp.json`);
+  assert.ok(plugins.length > 0, "no plugins found in catalog");
 
-  const page = pageAt(await distContentPages(), "about/standards");
+  const pages = await distContentPages();
+  const page = pageAt(pages, "about/standards");
   const text = toText(mainOf(page.html));
-  assert.ok(text.includes("skills-only"), "the page does not state the catalog is skills-only");
-  assert.ok(
-    text.includes(`${withMcp.length} MCP servers`),
-    `the page does not state the measured MCP-server count (${withMcp.length})`,
-  );
+  if (withMcp.length === 0) {
+    assert.ok(text.includes("skills-only"), "the page does not state the catalog is skills-only");
+  } else {
+    assert.ok(
+      text.includes("What this catalog declares"),
+      "the page does not use the non-empty-MCP heading",
+    );
+    assert.ok(
+      !text.includes("skills-only"),
+      `the page still claims skills-only while ${withMcp.length} plugin(s) declare mcp.json`,
+    );
+  }
   assert.ok(
     text.includes(`${withMcp.length} of the ${plugins.length} plugins declare an mcp.json`),
     `the page states no denominator for the MCP count (${withMcp.length} of ${plugins.length})`,
   );
-  // And it names the location the standard fixes, so "zero MCP servers" is a
-  // statement about a defined place rather than a vague absence.
+  // And it names the location the standard fixes, so the count is a statement
+  // about a defined place rather than a vague claim.
   assert.ok(text.includes("mcp.json"), "the page does not name the fixed location it probed");
+
+  // Landing page must agree with the same measurement.
+  const landingText = toText(mainOf(pageAt(pages, "").html));
+  if (withMcp.length === 0) {
+    assert.ok(landingText.includes("0 plugins with mcp.json"), "landing page misreports 0 mcp.json plugins");
+  } else {
+    const expectedPhrase =
+      withMcp.length === 1
+        ? "1 plugin declares mcp.json"
+        : `${withMcp.length} plugins declare mcp.json`;
+    assert.ok(
+      landingText.includes(expectedPhrase),
+      `landing page does not state "${expectedPhrase}"`,
+    );
+    assert.ok(
+      !landingText.includes("no plugin here declares"),
+      "landing page still claims no plugin declares mcp.json",
+    );
+  }
 });
 
 test("AC10: the standards page restates no normative text — proxy, not proof", async () => {

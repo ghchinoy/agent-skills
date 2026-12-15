@@ -8,7 +8,7 @@ Welcome to the `agent-skills` repository. This repository packages specialized e
 
 ## Available Plugins & Skills
 
-The repository is organized into 18 thematic plugins under `plugins/`:
+The repository is organized into 19 thematic plugins under `plugins/`:
 
 ### 1. 🎤 AI Pop (`plugins/ai-pop`)
 *Virtual music artist production suite: lore planning, audio synthesis, visual design, and web player compilation.*
@@ -113,6 +113,10 @@ The repository is organized into 18 thematic plugins under `plugins/`:
 *OSCAL compliance-as-code analysis and review suite for NIST SP 800-53 Rev 5, NIST AI RMF, and canonical `usnistgov/oscal-content` workflows. Complements (and defers OSCAL artifact authoring/generation to) CNCF OSCAL Compass [`oscal-compass/agentic-agile-authoring`](https://github.com/oscal-compass/agentic-agile-authoring).*
 - **`oscal-assess`**: Evaluates software applications, cloud services, and IaC repositories for NIST OSCAL applicability, classifies deployment archetypes (Component Definition vs. SSP vs. Assessment Results vs. Catalog/Profile), maps code/IaC/CI tests to NIST SP 800-53 Rev 5 and NIST AI RMF controls with `file:line` evidence, delineates shared-responsibility boundaries, and outputs a phased adoption plan. Includes spec/`usnistgov/oscal-content` index, control-mapping guide, and assessment report template.
 - **`oscal-review`**: Reviews and lints existing NIST OSCAL documents (JSON, YAML, XML) across all models including `mapping-collection`, combining a bundled zero-dependency structural/drift pre-flight linter (`scripts/lint_oscal.py`), prompt-injection input guardrails, and `Control → Rule → Check` traceability checks with installation and usage playbooks for `oscal-cli`, `compliance-trestle` (CLI + optional `compliance-trestle-mcp`), `go-oscal`, `lula`, and direct NIST JSON Schema validation.
+
+### 19. 📐 Go Formal Verification (`plugins/go-formal-verification`)
+*Formal verification of Go packages in Lean 4 via `go2lean`: preflight dependency audits, `//lean:` contract authoring, `GoM` monad proof completion with optional `lean-lsp-mcp` integration, and zero-sorry verification gates.*
+- **`go2lean-verify`**: Guides end-to-end formal verification of Go packages in Lean 4 across both `kitproj/go2lean` (`//lean:` contracts, `Verify/Gen/` & `Verify/Proofs/`, `go_verify`/`vcgen`) and `fooexec/go2lean` (`run`/`explore` panic, overflow, and concurrency checks), with a bundled `mcp.json` (`lean-lsp-mcp` over `stdio`), a zero-dependency preflight & `go2lean needs` scanner (`scripts/preflight_go2lean.sh`), and a contract/monad reference (`references/CONTRACTS.md`).
 
 ---
 
