@@ -16,7 +16,7 @@ Before spawning any worker:
 2. Verify canonical Dolt server is running (check stdout for `Dolt server: running`; `bd dolt status` always exits `0`).
 3. Inspect `bd ready --json` (unsandboxed) and group leaf tasks into conflict-free waves with **strictly disjoint owned file paths**.
 4. Write `<appData>/brain/<conversation-id>/.system_generated/swarm/plan.json` and update it as waves shift.
-5. Route models intentionally: fast/focused model for spec-complete leaf tasks; stronger reasoning model for Coordinator, `verifier`, cross-module wiring, and complex UI.
+5. Route models intentionally: fast/focused model (e.g., `gemini-helium`) for spec-complete leaf tasks; stronger reasoning model for Coordinator, `verifier`, cross-module wiring, and complex UI.
 6. Keep final-wave authors parked (`waiting`) until `verifier` signs off, then merge, close the epic, run `bd export` / `bd sync`, post a single `[done] <summary>` (no `@mention`), and kill finished workers.
 
 ## Swarm + Beads (`bd`) Protocol

@@ -137,12 +137,12 @@ swarm(action="models", all=true)
 ```
 
 Route models by task profile rather than running every worker on one model:
-- **Fast / workhorse Flash-tier models** (e.g., Gemini 4 Hydrogen, Claude Sonnet): Spec-complete, well-defined leaf packages, schemas, fixtures, straightforward CRUD endpoints, and isolated tests.
+- **Fast / workhorse Flash-tier models** (e.g., Gemini Helium (`gemini-helium`), Claude Sonnet): Spec-complete, well-defined leaf packages, schemas, fixtures, straightforward CRUD endpoints, and isolated tests.
 - **Reasoning / Pro-tier models** (e.g., Gemini 4 Carbon/Neon, Claude Opus): Exploratory spikes, architectural trade-offs, cross-module wiring, algorithmic work, complex state/UI components, Coordinator, and `verifier`.
 
 Operational tips:
 - Optionally tag `bd` leaf issues with `model:*` labels during epic planning (`grill-with-beads`) so routing intent lives in the issue graph before `/swarm` launches.
-- Pin models explicitly via `swarm(action="add", ..., model="<id>")`.
+- Pin models explicitly via `swarm(action="add", ..., model="<id>")` (defaulting fast leaf workers to `gemini-helium`).
 - If a `waiting` worker hits quota or capacity limits mid-run, live-switch it with `swarm(action="model", name="<worker>", model="<new-id>")` to preserve its conversation instead of killing and re-briefing a cold replacement.
 
 ### Step 5: Coordinator Closeout
