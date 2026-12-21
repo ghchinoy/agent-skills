@@ -1,80 +1,80 @@
 ---
 name: quick-bounce-assessor
-description: "Assesses macOS/SwiftUI app launch and runtime performance. Evaluates first-frame ('quick bounce') readiness by finding synchronous main-actor I/O on the launch path, Swift strict-concurrency posture, view-model vs business-logic separation, and steady-state render budget (high-frequency @Published timers, per-body allocations). Produces a PASS/WARNING/FAIL report with file:line evidence and phased fixes. Use when reviewing a macOS/SwiftUI or AppKit app for launch responsiveness, concurrency safety, or UI smoothness."
+description: "Assesses macOS/SwiftUI app launch and runtime performance. Evaluates first-frame ('quick bounce') readiness by finding synchronous main-actor I/O and blocking IPC on the launch path, Swift 6 / 6.2+ concurrency posture (including @concurrent off-main rules), view-model vs business-logic separation, and steady-state render budgets (high-frequency timers, eager scroll stacks, Liquid Glass/shadow hot loops, per-body allocations). Pairs static scanning with headless xctrace Instruments profiling and XCTMetric runtime oracles."
 license: Apache-2.0
 metadata:
-  version: "1.0.0"
+  author: ghchinoy
+  version: "2.0.0"
 ---
 
 # Quick Bounce Assessor
 
-A performance reviewer for macOS applications (SwiftUI and/or AppKit). The
-"quick bounce" is the time from launch to the first rendered frame — a clean
-bounce off the app icon. This skill assesses how quickly an app can render its
-first frame and how well it sustains a smooth frame budget afterward.
+A launch-time and runtime performance reviewer for macOS applications (SwiftUI and AppKit, macOS 15–27+ / Swift 6–6.2+). The **"quick bounce"** is cold launch latency to the first rendered, responsive frame — a clean bounce off the Dock icon.
 
-## Guiding principle
+## Guiding Principle
 
-> At the earliest point in the lifecycle, do all non-main-actor-necessary work
-> **off** the main actor so a single SwiftUI/AppKit frame can render
-> immediately. Publish results back to the main actor when ready.
+> At the earliest point in the lifecycle, move all non-main-actor-necessary work **off** `@MainActor` so a single SwiftUI/AppKit frame renders immediately. Publish results back to `@MainActor` when ready — and on Swift 6.2+ (`NonisolatedNonsendingByDefault`), explicitly mark background async work `@concurrent` (or run inside `Task.detached`) so it does not inherit `@MainActor`.
 
-## What it assesses
+## Bundled Auditors, Oracles & References
 
-1. **Launch path / main-actor I/O** — synchronous disk reads, JSON decode,
-   directory scans, or shell/env parsing running during `init`,
-   `@StateObject`/`@State` construction, or `applicationDidFinishLaunching`
-   before the first frame.
-2. **Strict concurrency posture** — whether Swift strict concurrency is enabled;
-   presence of unverified `@unchecked Sendable` promises.
-3. **View-model ↔ business-logic separation** — god-object view models mixing UI
-   state with orchestration/domain rules; appropriate (and inappropriate) use
-   of `actor`.
-4. **Steady-state render budget** — high-frequency timers mutating `@Published`
-   state that invalidate large view trees; per-`body` allocations
-   (`DateFormatter`, `JSONEncoder`/`JSONDecoder`).
-5. **App lifecycle & window setup** — heavy work in the app delegate / scene
-   setup; observation model (`@Observable` vs `ObservableObject`).
+- `references/PERF_CATALOG.md` — Complete anti-pattern → detection → fix catalog (`LCH-*`, `BDY-*`, `CNC-*`, `ARC-*`, `RND-*`) updated for Swift 6.2+ concurrency and macOS 26+ Liquid Glass render budgets.
+- `references/LaunchSignpost.swift` — Drop-in `OSSignposter` + `@Observable` off-main async bootstrap pattern for measuring cold-start to first frame (`FirstFrame` and `HydrateWorkspace` intervals).
+- `scripts/audit_macos_perf.py` — Tier 1 zero-dependency Python 3 Swift lexical scanner + `Package.swift`/`.xcodeproj`/`.xcconfig` concurrency checker (supports `text`, `json`, and `sarif` output); verified by `scripts/test_audit_macos_perf.py` and also reachable via the backward-compatible wrapper `scripts/scan_launch_path.sh`.
+- `scripts/profile_xctrace.sh` — Tier 2 headless `xcrun xctrace` CLI wrapper for recording `App Launch`, `Time Profiler`, `SwiftUI`, and `Animation Hitches` Instruments traces and exporting TOC XML summaries.
+- `assets/PerfOracleUITests.swift` — Tier 3 drop-in `XCTMetric` runtime oracle (`XCTApplicationLaunchMetric(waitUntilResponsive: true)`, `XCTClockMetric`, `XCTCPUMetric`, `XCTMemoryMetric`, and `XCTOSSignpostMetric`).
 
-## How to run
+*Companion plugin:* Pair with `macos-hig` (`macos-hig-foundations`, `macos-hig-reviewer`) when auditing Liquid Glass layers, layout chrome, and accessibility alongside performance.
 
-1. Read `references/PERF_CATALOG.md` for the anti-pattern → detection → fix
-   catalog.
-2. Optionally run the heuristic scanner against the target project:
-   ```bash
-   scripts/scan_launch_path.sh /path/to/project
-   ```
-   It is read-only and advisory (always exits 0). Treat its output as leads to
-   confirm by reading the flagged `file:line` locations.
-3. For each lead, open the file and confirm whether the work truly runs on the
-   main actor before the first frame (constructors reached from
-   `@StateObject`/`@State`, singletons touched during that construction, app
-   delegate launch methods).
-4. Where possible, verify with Instruments (Time Profiler, `os_signpost`) — the
-   scanner finds candidates; Instruments confirms real cost.
+---
 
-## Report format
+## What It Assesses
+
+1. **Launch path & main-actor blocking (`LCH-01..04`)** — Synchronous disk/JSON reads inside `init()` reached from `@StateObject`/`@State`, blocking `Process.waitUntilExit()` / `DispatchSemaphore.wait()` / `Thread.sleep` / `SecItemCopyMatching` Keychain IPC, I/O inside `static let shared` singletons, and heavy work in `applicationDidFinishLaunching`.
+2. **Blocking & allocating in `body` (`BDY-01..03`)** — Per-render `DateFormatter`/`JSONEncoder`/`JSONDecoder`/`NumberFormatter` allocations, fresh `UUID()` identity churn in `body`, and eager `VStack`/`HStack` wrapping `ForEach` inside `ScrollView`.
+3. **Swift 6 / 6.2+ concurrency posture (`CNC-01..03`)** — Swift 6 language mode or `SWIFT_STRICT_CONCURRENCY` adoption across `Package.swift`/`.xcodeproj`/`.xcconfig`, Swift 6.2+ `nonisolated async` functions silently inheriting `@MainActor` without `@concurrent` / `Task.detached`, and unverified `@unchecked Sendable` promises.
+4. **View-model & observation architecture (`ARC-01..03`)** — God-object `ObservableObject` or `@Observable` VMs (>400 lines), `actor` over-use vs. plain `Sendable` services, Combine coordination sprawl vs. `AsyncStream`, and inline `print()` vs. `os.Logger`.
+5. **Steady-state render budget & Liquid Glass (`RND-01..02`)** — High-frequency `Timer`/`DispatchSourceTimer` mutating observed state instead of `TimelineView`/`Canvas`, and expensive `.shadow`/`.blur`/`.glassEffect` modifiers inside `ForEach`/`TimelineView` hot loops.
+
+---
+
+## How to Run
+
+### Step 1: Tier 1 Static Source & Build-Config Audit
+Run the lexical scanner against the target macOS project root:
+
+```bash
+./scripts/audit_macos_perf.py /path/to/MacApp
+./scripts/audit_macos_perf.py /path/to/MacApp --format json --fail-on fail
+./scripts/audit_macos_perf.py /path/to/MacApp --format sarif
+```
+
+Confirm each lead by reading the flagged `file:line` and verifying whether the code executes on `@MainActor` before the first frame or inside a hot render loop.
+
+### Step 2: Tier 2 Headless Instruments Trace (macOS)
+When a built `.app` or running process is available locally, capture a real trace with `xcrun xctrace`:
+
+```bash
+./scripts/profile_xctrace.sh --template "App Launch" --launch ./Build/MyApp.app --duration 8s
+./scripts/profile_xctrace.sh --template "Time Profiler" --attach MyApp --duration 15s
+./scripts/profile_xctrace.sh --template "SwiftUI" --attach MyApp --duration 10s
+```
+
+### Step 3: Tier 3 Automated `XCTMetric` & `OSSignposter` Oracles
+Instrument cold launch and hydration with `references/LaunchSignpost.swift`, add `assets/PerfOracleUITests.swift` to the macOS UI Test target, and run headlessly:
+
+```bash
+xcodebuild test -scheme MyMacApp -destination 'platform=macOS' -only-testing:MyMacAppUITests/PerfOracleUITests
+```
+
+---
+
+## Report Format
 
 Produce a structured report:
-
-- A one-line verdict on quick-bounce readiness.
-- Per finding: `PASS` / `WARNING` / `FAIL`, the category, `file:line` evidence,
-  a short explanation, and a concrete fix.
-- A phased remediation summary ordered by ROI:
-  1. Clear the first-frame path (move I/O off main; publish back on `@MainActor`).
-  2. Adopt strict concurrency incrementally (targeted → complete).
-  3. Extract business logic from view models (plain services; actors only for
-     shared mutable state; `AsyncStream` over Combine).
-  4. Fix steady-state render budget (`TimelineView`/`Canvas`, static formatters).
-
-## Instructions
-
-When invoked to assess a codebase:
-1. Identify the app type (SwiftUI/AppKit), platform, min OS, and build system.
-2. Run `scripts/scan_launch_path.sh` on the project root, then verify each lead
-   by reading the source.
-3. Classify every finding PASS/WARNING/FAIL with `file:line` and a fix, mapping
-   it to one of the five assessment categories.
-4. Emit the phased remediation summary. Recommend `actor` only where shared
-   mutable state genuinely crosses threads; prefer plain `Sendable` service
-   types and `AsyncStream` over adding Combine pipelines.
+- **One-line verdict** on quick-bounce and steady-state render readiness.
+- **Per finding:** `PASS` / `WARN` / `FAIL`, rule ID (`LCH-*`, `BDY-*`, `CNC-*`, `ARC-*`, `RND-*`), `file:line` (or trace metric evidence), explanation, and concrete fix.
+- **Phased remediation summary ordered by ROI:**
+  1. Clear the first-frame path (remove sync I/O & blocking IPC from `init`/launch; offload via `@concurrent` or `Task.detached`, publish back on `@MainActor`).
+  2. Adopt Swift 6 / strict concurrency incrementally (`targeted` → `complete`) and audit `@unchecked Sendable`.
+  3. Decouple thin `@MainActor @Observable` VMs from plain `Sendable` services and `AsyncStream` feeds.
+  4. Protect steady-state frame budgets (`LazyVStack`/`List`, `TimelineView`/`Canvas`, static formatters, flat scrolling rows).

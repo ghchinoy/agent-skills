@@ -106,7 +106,7 @@
     {
       "name": "macos-performance",
       "source": "./plugins/macos-performance",
-      "description": "macOS and SwiftUI application performance assessment: launch-time (\"quick bounce\") first-frame readiness, main-actor I/O, Swift strict concurrency adoption, view-model/business-logic separation, and steady-state render budget.",
+      "description": "macOS and SwiftUI application performance assessment: launch-time (\"quick bounce\") first-frame readiness, main-actor I/O and blocking IPC, Swift 6 / 6.2+ concurrency posture, steady-state render budgets, headless xctrace profiling, and XCTMetric launch oracles.",
       "skills": [
         "./plugins/macos-performance/skills/quick-bounce-assessor"
       ]
