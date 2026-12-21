@@ -23,8 +23,11 @@ import { fileURLToPath } from 'node:url';
 
 import {
   checkPythonOutdated,
+  detectLockstepVersions,
+  detectRuntimeParity,
   discoverSubprojects,
   parseArgs,
+  parseDockerfile,
   parsePyProject,
   parseRequirements,
   parseUvLock,
@@ -316,5 +319,91 @@ test('CLI deduplicates explicit targets against --subprojects-dir and documents 
       report.targets[0].outdated.python[0].skipped,
       /uv\.lock has 1 locked package\(s\); derived uv export: requirements\.txt \(1 req\(s\)\)/,
     );
+  });
+});
+
+test('detectLockstepVersions tracks VERSION, Python __init__.py, and frontend/package.json', () => {
+  withTempDir((root) => {
+    writeFile(path.join(root, 'VERSION'), '0.2.2\n');
+    writeFile(path.join(root, 'backend', '__init__.py'), '__version__ = "0.2.2"\n');
+    writeFile(path.join(root, 'frontend', 'package.json'), '{"name":"ui","version":"0.2.2"}\n');
+
+    const synced = scanTarget(root, { maxDepth: 5, workflowDirs: [], outdated: false });
+    assert.equal(synced.lockstep.inSync, true);
+    assert.equal(synced.lockstep.version, '0.2.2');
+    assert.deepEqual(
+      synced.lockstep.sources.map((s) => s.file),
+      ['VERSION', 'backend/__init__.py', 'frontend/package.json'],
+    );
+
+    writeFile(path.join(root, 'frontend', 'package.json'), '{"name":"ui","version":"0.2.1"}\n');
+    const skewed = scanTarget(root, { maxDepth: 5, workflowDirs: [], outdated: false });
+    assert.equal(skewed.lockstep.inSync, false);
+    assert.equal(skewed.lockstep.version, null);
+  });
+});
+
+test('parseDockerfile, runtimeParity, GHCR detection, and non-Go Dockerfile skill routing', () => {
+  withTempDir((root) => {
+    writeFile(
+      path.join(root, 'Dockerfile'),
+      [
+        'FROM node:24-slim AS frontend',
+        'FROM python:3.15-slim AS runtime',
+        'RUN apt-get update && apt-get upgrade -y',
+        'CMD exec uvicorn backend.main:app',
+      ].join('\n'),
+    );
+    writeFile(
+      path.join(root, 'pyproject.toml'),
+      '[tool.ruff]\ntarget-version = "py313"\n[tool.mypy]\npython_version = "3.13"\n',
+    );
+    writeFile(path.join(root, 'requirements.txt'), 'fastapi>=0.168.3\n');
+    writeFile(path.join(root, 'backend', 'main.py'), 'app = None\n');
+    writeFile(path.join(root, 'frontend', 'package.json'), '{"name":"ui","version":"1.0.0"}\n');
+    writeFile(path.join(root, 'frontend', 'src', 'App.tsx'), 'export default function App() {}\n');
+    writeFile(path.join(root, 'deploy.sh'), '#!/usr/bin/env bash\ngcloud run deploy app\n');
+    writeFile(
+      path.join(root, '.github', 'workflows', 'ci.yml'),
+      'with:\n  python-version: "3.13"\n  node-version: "22.23.4"\n',
+    );
+    writeFile(
+      path.join(root, '.github', 'workflows', 'release.yml'),
+      'uses: docker/build-push-action@v7\nimages: ghcr.io/owner/app\nrun: curl "https://ghcr.io/token?service=ghcr.io"\n',
+    );
+
+    const parsedDocker = parseDockerfile(root, 'Dockerfile');
+    assert.deepEqual(parsedDocker.pythonBaseVersions, ['3.15']);
+    assert.deepEqual(parsedDocker.nodeBaseVersions, ['24']);
+    assert.equal(parsedDocker.hasShellFormCmd, true);
+    assert.equal(parsedDocker.hasAptUpgrade, true);
+
+    const report = scanTarget(root, { maxDepth: 5, workflowDirs: [], outdated: false });
+    assert.equal(report.flags.hasDockerignore, false);
+    assert.equal(report.runtimeParity.inSync, false);
+    assert.equal(report.runtimeParity.mismatches.length, 2);
+
+    const coreIds = report.recommendedSkills.map((s) => s.id);
+    assert.ok(coreIds.includes('python-security-audit'));
+    assert.ok(!coreIds.includes('go-security-audit'));
+
+    const optIds = report.optionalSkills.map((s) => s.id);
+    assert.ok(optIds.includes('app-security-hardening'));
+    assert.ok(optIds.includes('frontend-resilience-a11y'));
+    assert.ok(optIds.includes('a11y-debugging'));
+    assert.ok(optIds.includes('gcp-cloud-run-audit'));
+
+    const releaseWf = report.manifests.workflows.find((w) => w.path.endsWith('release.yml'));
+    assert.equal(releaseWf?.publishesGhcr, true);
+    assert.equal(releaseWf?.verifiesAnonymousGhcrPull, true);
+
+    // Direct helper check when Dockerfile and CI match
+    const syncedParity = detectRuntimeParity(
+      [{ pythonBaseVersions: ['3.13'] }],
+      [{ pythonVersions: ['3.13'] }],
+      [{ ruffTargetVersion: '3.13', mypyPythonVersion: '3.13' }],
+    );
+    assert.equal(syncedParity.inSync, true);
+    assert.deepEqual(detectLockstepVersions(root, [], [], []).sources, []);
   });
 });

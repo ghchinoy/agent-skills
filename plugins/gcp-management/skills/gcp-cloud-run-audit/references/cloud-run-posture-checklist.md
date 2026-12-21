@@ -54,3 +54,18 @@ gcloud run services update <SERVICE> \
     --service-account=<DEDICATED_SA>@<PROJECT_ID>.iam.gserviceaccount.com
   ```
 - **`AGE_<N>D` (Runtime CVE Drift)**: When a base runtime security release drops (such as Node.js `v22.23.4` / `v24.22.1` on October 21, 2026), any Node-based Cloud Run revision deployed prior to that date should be rebuilt (`--no-cache` or updated base digest) and redeployed.
+
+---
+
+## 4. IaC / `deploy.sh` Least-Privilege & Live CEL Verification Gate
+
+When auditing Cloud Run deployment scripts or PRs that tighten runtime IAM bindings:
+
+1. **Flag broad unconditional bindings**:
+   - Project-wide `roles/iap.admin` on a Cloud Run runtime SA grants write access across App Engine, Compute Engine backends, IAP TCP tunnels, and all regions. Prefer narrowly scoped custom roles (`iap.webServices.getIamPolicy`, `iap.webServices.setIamPolicy`, `iap.web.updateSettings` + read-only `iap.web.getSettings`) once live-verified.
+   - Bucket-wide `roles/storage.objectAdmin` allows object IAM mutations and access to all objects. Prefer `roles/storage.objectUser` conditioned on the specific state object (`resource.name == "projects/_/buckets/<BUCKET>/objects/state.json"`) paired with Object Versioning (`--versioning`).
+2. **Enforce UBLA before bucket IAM Conditions**:
+   - GCS rejects conditional bucket IAM bindings when Uniform Bucket-Level Access is disabled. Ensure `gcloud storage buckets update "gs://${BUCKET}" --uniform-bucket-level-access --versioning` runs on **existing** buckets before `add-iam-policy-binding --condition=...` (not only on `buckets create`).
+3. **Mandatory Live Staging CEL Gate (Do Not Trust Mock-CLI Tests Alone)**:
+   - Mock `gcloud` unit tests verify CLI argument strings, **not** how live GCP control planes evaluate `resource.service` and `resource.name` inside CEL expressions.
+   - Whenever a script adds a conditioned custom role **and** removes a legacy role (`roles/iap.admin` / `roles/storage.objectAdmin`), hold merging until every runtime API call (`getIamPolicy`, `setIamPolicy`, `getIapSettings`, `updateIapSettings`, and GCS object read/write) is verified returning `200 OK` on a live GCP test project under the runtime service account.

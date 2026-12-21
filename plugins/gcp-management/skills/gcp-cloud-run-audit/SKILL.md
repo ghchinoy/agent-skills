@@ -16,6 +16,7 @@ It evaluates each deployed service across five operational and security dimensio
 3. **Scaling, GPU & Idle Cost Leaks**: Minimum instance floors (`minScale > 0`), always-on CPU allocation (`cpu-throttling: false`), uncapped `maxScale`, and attached GPU accelerators (`nvidia-l4`, `nvidia-rtx-pro-6000`).
 4. **Identity & Secret Hygiene**: Default Compute Engine service account usage (`-compute@developer.gserviceaccount.com`) vs. dedicated least-privilege service accounts, and literal environment variables with secret-shaped names (`KEY`, `TOKEN`, `SECRET`, `PASSWORD`) vs. Secret Manager mounts (`valueFrom.secretKeyRef`).
 5. **30-Day Traffic & Zombie Detection**: Recent HTTP request activity in Cloud Logging to distinguish active production endpoints from abandoned standby deployments.
+6. **IaC & Deployment Script Least-Privilege (`deploy.sh` / Terraform)**: Audits provisioning scripts for overly broad runtime bindings (`roles/iap.admin`, `roles/storage.objectAdmin`), missing GCS Object Versioning or Uniform Bucket-Level Access (`--uniform-bucket-level-access` on both `buckets create` and `buckets update`), and unverified IAM Conditions / CEL `resource.name` expressions.
 
 ---
 
@@ -58,4 +59,10 @@ Consult [Cloud Run Posture Checklist & Remediation Reference](references/cloud-r
 
 ### Step 3: Correlate with Local/GitHub Source Repositories
 
-For services flagged for runtime CVE rebuilds or configuration drift, map the service name and image repository back to its source repository in `~/projects` or GitHub, verify the repository's Dockerfile base image (`node:22-slim`, `node:24-slim`, etc.), and provide exact rebuild/redeploy commands.
+For services flagged for runtime CVE rebuilds or configuration drift, map the service name and image repository back to its source repository in `~/projects` or GitHub, verify the repository's Dockerfile base image (`node:22-slim`, `node:24-slim`, `python:3.13-slim`, etc.), and provide exact rebuild/redeploy commands.
+
+### Step 4: Audit IaC / `deploy.sh` IAM Scoping & Live CEL Verification Gate
+
+When reviewing `deploy.sh` or Terraform changes that narrow runtime IAM roles (such as replacing `roles/iap.admin` or `roles/storage.objectAdmin` with custom roles and IAM Conditions), follow the **IaC Least-Privilege & Live CEL Gate** in [Cloud Run Posture Checklist & Remediation Reference](references/cloud-run-posture-checklist.md):
+- Verify `--uniform-bucket-level-access` is applied on **both** `buckets create` and `buckets update` before attaching conditional bucket IAM bindings, and verify Object Versioning is enabled on JSON state buckets.
+- **Never approve or merge a conditional IAM / CEL change that removes legacy roles based on mock-`gcloud` unit tests alone.** Require a live staging smoke test against the real GCP API (e.g., `iap.googleapis.com/v1` `getIamPolicy`, `setIamPolicy`, `getIapSettings`, `updateIapSettings`, plus GCS object read/write) to confirm `resource.name` evaluates identically in production IAM.

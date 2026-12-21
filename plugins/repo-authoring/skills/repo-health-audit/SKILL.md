@@ -22,18 +22,21 @@ Rather than duplicating language-specific linting or CVE rules, it:
 
 ## Bundled Resources
 
-- `scripts/detect-stack.mjs` — Zero-dependency Node.js scanner that inspects one or more repositories (or monorepo subtrees via `--subprojects-dir` and shared CI folders via `--workflow-dir`) for languages, manifests (`go.mod`, `go.work`, `package.json`, `pyproject.toml`, `requirements*.txt`, `Package.swift`, `*.xcodeproj`, `Cargo.toml`, `Dockerfile`, `.github/workflows`), `uv.lock` package counts and derived `uv`-export provenance headers, lockstep version parity, git remote/dirty status, recommended specialist skills, and optional `--outdated` dependency freshness in Markdown or `--json`.
+- `scripts/detect-stack.mjs` — Zero-dependency Node.js scanner that inspects one or more repositories (or monorepo subtrees via `--subprojects-dir` and shared CI folders via `--workflow-dir`) for languages, manifests (`go.mod`, `go.work`, `package.json`, `pyproject.toml`, `requirements*.txt`, `Package.swift`, `*.xcodeproj`, `Cargo.toml`, `Dockerfile`, `.github/workflows`), `uv.lock` package counts and derived `uv`-export provenance headers, lockstep version parity (`VERSION`, `version.go`, Python `__version__`, `package.json`, `pyproject.toml`, `Cargo.toml`), `Dockerfile` ↔ CI ↔ `pyproject.toml` runtime parity, `.dockerignore` and GHCR anonymous-pull release gates, git remote/dirty status, core `recommendedSkills` plus opt-in `optionalSkills`, and optional `--outdated` dependency freshness in Markdown or `--json`.
 - `scripts/detect-stack.test.mjs` — Zero-dependency `node:test` unit suite covering `scripts/detect-stack.mjs`.
 - [Dependency Triage, Readability Filtering & Release Playbook](references/triage-and-release-playbook.md) — P0/P1/P2 upgrade tiers, readability false-positive triage, multi-repo MVS/lockstep release sequencing, and the Before → After scorecard template.
 
 ## Specialist Skill Delegation Matrix
 
-Delegate to each matching specialist skill discovered by `scripts/detect-stack.mjs` (invoke cross-plugin skills by skill ID; degrade gracefully if an optional plugin is not installed):
+### Core Health & Security Specialists (`recommendedSkills`)
+
+Delegate to each matching core specialist discovered by `scripts/detect-stack.mjs` (invoke cross-plugin skills by skill ID; degrade gracefully if an optional plugin is not installed):
 
 | Axis | Detected Signals | Delegate To (Skill ID) | Scope |
 | :--- | :--- | :--- | :--- |
-| **Go Security & Containers** | `go.mod`, `Dockerfile*` | `go-security-audit` | Same plugin (`repo-authoring`) |
+| **Go Security & Go Containers** | `go.mod`, Go `Dockerfile*` | `go-security-audit` | Same plugin (`repo-authoring`) |
 | **Node / TS Security & CI** | `package.json`, `.github/workflows/*` | `node-security-audit` | Same plugin (`repo-authoring`) |
+| **Python Security & Containers** | `pyproject.toml`, `requirements*.txt`, Python `Dockerfile*` | `python-security-audit` | Same plugin (`repo-authoring`) |
 | **Go Code Health** | `*.go` | `go-readability` | Cross-plugin (`go-readability`) |
 | **Python Code Health** | `*.py`, `pyproject.toml`, `requirements*.txt` | `python-readability` | Cross-plugin (`python-readability`) |
 | **Swift / macOS Health** | `*.swift`, `Package.swift`, `*.xcodeproj` | `quick-bounce-assessor`, `macos-hig-reviewer` | Cross-plugin (`macos-performance`, `macos-hig`) |
@@ -42,7 +45,18 @@ Delegate to each matching specialist skill discovered by `scripts/detect-stack.m
 | **Release & Docs Hygiene** | `CHANGELOG.md`, `README.md` | `changelog-manager`, `make-readme` | Same plugin (`repo-authoring`) |
 | **Issue Tracker Recovery** | `.beads/` Dolt lock or sync errors | `bd-dolt-troubleshooter` | Cross-plugin (`beads-workflow`) |
 
-For ecosystems without a dedicated security skill yet (such as **Python** `pip-audit` / `uv`, **Swift** `Package.resolved`, or **Rust** `cargo audit` / `cargo outdated`), follow the ecosystem freshness checks in `references/triage-and-release-playbook.md`.
+### Optional Deep-Audit & Pre-Release Specialists (`optionalSkills`)
+
+For deep hardening passes, pre-release audits, or when requested by the user, orchestrators may also opt into focused behavioral specialists surfaced under `optionalSkills`:
+
+| Axis | Detected Signals | Opt-In Specialist (Skill ID) | Scope |
+| :--- | :--- | :--- | :--- |
+| **App Auth & Trust Boundaries** | Web/API backend (`*.py`, `*.go`, `Dockerfile*`) | `app-security-hardening` | Same plugin (`repo-authoring`) |
+| **Frontend Resilience & WCAG 2.2** | `frontend/package.json`, `*.tsx`/`*.jsx` | `frontend-resilience-a11y` | Same plugin (`repo-authoring`) |
+| **Live Browser Accessibility** | Frontend SPA + Chrome DevTools MCP | `a11y-debugging` | Cross-plugin (`chrome-devtools-plugin`) |
+| **Cloud Run IaC & Live IAM/CEL** | `deploy.sh` with `gcloud run` signals | `gcp-cloud-run-audit` | Cross-plugin (`gcp-management`) |
+
+For ecosystems without a dedicated security skill yet (such as **Swift** `Package.resolved` or **Rust** `cargo audit` / `cargo outdated`), follow the ecosystem freshness checks in `references/triage-and-release-playbook.md`.
 
 ## Workflow
 
@@ -62,12 +76,15 @@ For ecosystems without a dedicated security skill yet (such as **Python** `pip-a
    - `--subprojects-dir <path>` discovers immediate subdirectories containing a recognized manifest within `--max-depth` (sorted deterministically; skips hidden directories, `SKIP_DIRS`, manifest-free folders, and already supplied explicit targets).
    - `--workflow-dir <path>` attaches shared workflow files labeled `source: "shared"` alongside each target's local workflows (`source: "local"`), deduplicated by canonical path, so workflow-based recommendations (`node-security-audit`, `geminicli-github-action-review`) surface on subproject scans.
    - When a Python subproject lacks a local `.venv/` or `venv/`, `scripts/detect-stack.mjs` skips `pip list --outdated` (never scanning global Python or mutating `uv.lock`), records `hasUvLock` and `uvLockPackageCount` under `manifests.python` and `derivedByUv` and `requirementCount` under `manifests.requirementsMeta`, and includes those notes in `outdated.python[].skipped`. Treat `requirements*.txt` files marked `derivedByUv: true` (exported via `uv export` or `uv pip compile`) as generated outputs: edit `pyproject.toml`, refresh `uv.lock`, and re-export instead of editing them by hand.
-2. **Check Git Hygiene Signals**:
+2. **Check Git, Lockstep, Runtime Parity & Release-Distribution Signals**:
    - Note if `summary.anyBehindRemote` is `true` (must `git fetch && git pull --rebase` before any lockfile edits).
    - Note if `summary.anyDirtyWorktree` is `true` (inspect and preserve unrelated local edits; never blindly run `git add .`).
-   - Note if `summary.anyLockstepMismatch` is `true`.
+   - Note if `summary.anyLockstepMismatch` or `summary.anyRuntimeParityMismatch` is `true` (e.g., `Dockerfile` Python minor diverging from CI `python-version` or `pyproject.toml`).
+   - When a workflow publishes to `ghcr.io` (`publishesGhcr: true`), probe anonymous pull visibility (`https://ghcr.io/token?service=ghcr.io&scope=repository:<owner>/<pkg>:pull`) as a P0 pre-release gate before tagging so private packages do not fail release workflows or break zero-build `--image` quickstarts.
+   - Check `git log <latest-tag>..HEAD --oneline` against `CHANGELOG.md` `## [Unreleased]` to flag undocumented post-release commits.
 3. **Invoke Matching Specialist Skills in Parallel (Read-Only)**:
-   - Load and run every applicable skill from `recommendedSkills` (e.g., `go-security-audit` with `--vulncheck`, `node-security-audit`, `go-readability` self-audit, `python-readability` Ruff/Mypy check, `quick-bounce-assessor`).
+   - Load and run every applicable core skill from `recommendedSkills` (e.g., `go-security-audit` with `--vulncheck`, `node-security-audit`, `python-security-audit`, `go-readability` self-audit, `python-readability` Ruff/Mypy check, `quick-bounce-assessor`).
+   - Decide whether to also include opt-in behavioral specialists from `optionalSkills` (`app-security-hardening`, `frontend-resilience-a11y`, `a11y-debugging`, `gcp-cloud-run-audit`) when performing a deep or pre-release audit.
 4. **Triage & Present Unified Plan** using `references/triage-and-release-playbook.md`:
    - Group findings into **P0** (CVEs, stdlib/runtime/CI floors), **P1** (safe minor/patch dependency bumps & actionable readability fixes), and **P2** (clean major bumps to hold/defer).
    - Filter readability false positives (keep documented intentional idioms such as process-wide ADC `context.Background()` or defensive nil guards).

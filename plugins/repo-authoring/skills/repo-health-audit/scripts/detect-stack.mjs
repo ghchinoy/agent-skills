@@ -345,6 +345,11 @@ function walkRepo(rootDir, maxDepth) {
     hasChangelog: fs.existsSync(path.join(rootDir, 'CHANGELOG.md')),
     hasReadme: fs.existsSync(path.join(rootDir, 'README.md')),
     hasMakefile: fs.existsSync(path.join(rootDir, 'Makefile')),
+    hasDockerignore: fs.existsSync(path.join(rootDir, '.dockerignore')),
+    hasDeployScript: fs.existsSync(path.join(rootDir, 'deploy.sh')),
+    hasFrontendUi: false,
+    hasCloudRunSignals: false,
+    pyInitVersions: [],
   };
 
   function visit(dir, depth) {
@@ -387,8 +392,20 @@ function walkRepo(rootDir, maxDepth) {
       else if (entry.name === 'pyproject.toml') found.pyProjects.push(relPath);
       else if (REQUIREMENTS_RE.test(entry.name)) {
         found.requirements.push(relPath);
-      } else if (entry.name.endsWith('.py')) found.pyFiles++;
-      else if (entry.name === 'Package.swift') found.swiftPackages.push(relPath);
+      } else if (entry.name.endsWith('.py')) {
+        found.pyFiles++;
+        if (entry.name === '__init__.py' && depth <= 2) {
+          try {
+            const initText = fs.readFileSync(fullPath, 'utf8');
+            const m = initText.match(/^\s*__version__\s*=\s*["']([^"']+)["']/m);
+            if (m) found.pyInitVersions.push({ file: relPath, version: m[1] });
+          } catch {
+            // ignore unreadable __init__.py
+          }
+        }
+      } else if (entry.name.endsWith('.tsx') || entry.name.endsWith('.jsx')) {
+        found.hasFrontendUi = true;
+      } else if (entry.name === 'Package.swift') found.swiftPackages.push(relPath);
       else if (entry.name.endsWith('.swift')) found.swiftFiles++;
       else if (entry.name === 'Cargo.toml') found.cargoTomls.push(relPath);
       else if (DOCKERFILE_RE.test(entry.name)) {
@@ -404,6 +421,17 @@ function walkRepo(rootDir, maxDepth) {
   }
 
   visit(rootDir, 0);
+  if (found.hasDeployScript) {
+    try {
+      const deployText = fs.readFileSync(path.join(rootDir, 'deploy.sh'), 'utf8');
+      if (/gcloud\s+(?:beta\s+)?run\s+/i.test(deployText)) {
+        found.hasCloudRunSignals = true;
+      }
+    } catch {
+      // ignore unreadable deploy.sh
+    }
+  }
+  found.pyInitVersions.sort((a, b) => compareStrings(a.file, b.file));
   for (const key of [
     'goMods',
     'goWork',
@@ -484,6 +512,8 @@ function parsePyProject(repoDir, relPath) {
   const nameMatch = text.match(/^\s*name\s*=\s*["']([^"']+)["']/m);
   const verMatch = text.match(/^\s*version\s*=\s*["']([^"']+)["']/m);
   const pyMatch = text.match(/^\s*requires-python\s*=\s*["']([^"']+)["']/m);
+  const ruffTargetMatch = text.match(/^\s*target-version\s*=\s*["']py(\d)(\d+)["']/m);
+  const mypyPyMatch = text.match(/^\s*python_version\s*=\s*["'](\d+\.\d+)["']/m);
   const uvLock = parseUvLock(path.join(dir, 'uv.lock'));
   let manager = 'pip';
   if (uvLock.hasUvLock) manager = 'uv';
@@ -494,12 +524,53 @@ function parsePyProject(repoDir, relPath) {
     name: nameMatch ? nameMatch[1] : null,
     version: verMatch ? verMatch[1] : null,
     requiresPython: pyMatch ? pyMatch[1] : null,
+    ruffTargetVersion: ruffTargetMatch ? `${ruffTargetMatch[1]}.${ruffTargetMatch[2]}` : null,
+    mypyPythonVersion: mypyPyMatch ? mypyPyMatch[1] : null,
     manager,
     hasUvLock: uvLock.hasUvLock,
     uvLockPackageCount: uvLock.uvLockPackageCount,
     hasLocalVenv:
       fs.existsSync(path.join(dir, '.venv')) ||
       fs.existsSync(path.join(dir, 'venv')),
+  };
+}
+
+function parseDockerfile(repoDir, relPath) {
+  const full = path.join(repoDir, relPath);
+  const text = fs.readFileSync(full, 'utf8');
+  const baseImages = [];
+  const pythonBaseVersions = [];
+  const nodeBaseVersions = [];
+  const goBaseVersions = [];
+
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    const fromMatch = trimmed.match(/^FROM\s+(?:--platform=\S+\s+)?(\S+)/i);
+    if (fromMatch) {
+      const img = fromMatch[1];
+      baseImages.push(img);
+      const pyM = img.match(/(?:^|\/)python:(\d+\.\d+)/i);
+      if (pyM) pythonBaseVersions.push(pyM[1]);
+      const nodeM = img.match(/(?:^|\/)node:(\d+(?:\.\d+)?)/i);
+      if (nodeM) nodeBaseVersions.push(nodeM[1]);
+      const goM = img.match(/(?:^|\/)golang:(\d+\.\d+)/i);
+      if (goM) goBaseVersions.push(goM[1]);
+    }
+  }
+
+  const hasShellFormCmd = /^\s*CMD\s+(?!\[)/im.test(text);
+  const usesAptGet = /\bapt-get\b/.test(text);
+  const hasAptUpgrade = /\bapt-get\s+upgrade\b/.test(text);
+
+  return {
+    path: relPath,
+    baseImages,
+    pythonBaseVersions: [...new Set(pythonBaseVersions)],
+    nodeBaseVersions: [...new Set(nodeBaseVersions)],
+    goBaseVersions: [...new Set(goBaseVersions)],
+    hasShellFormCmd,
+    usesAptGet,
+    hasAptUpgrade,
   };
 }
 
@@ -558,6 +629,11 @@ function inspectWorkflowFile(fullPath, displayPath, source = 'local', workflowDi
     ...text.matchAll(/python-version\s*:\s*['"]?([^'"\s#]+)['"]?/g),
   ].map((m) => m[1]);
   const usesGeminiCli = /run-gemini-cli/i.test(text);
+  const publishesGhcr =
+    /ghcr\.io/i.test(text) &&
+    (/(?:docker\/build-push-action|push\s*:\s*true)/i.test(text) ||
+      /registry\s*:\s*ghcr\.io/i.test(text));
+  const verifiesAnonymousGhcrPull = /ghcr\.io\/token\?/i.test(text);
   const entry = {
     path: displayPath,
     source,
@@ -565,6 +641,8 @@ function inspectWorkflowFile(fullPath, displayPath, source = 'local', workflowDi
     goVersions: [...new Set(goVersions)],
     pythonVersions: [...new Set(pythonVersions)],
     usesGeminiCli,
+    publishesGhcr,
+    verifiesAnonymousGhcrPull,
   };
   if (workflowDir !== undefined) {
     entry.workflowDir = workflowDir;
@@ -608,11 +686,32 @@ function formatWorkflowCounts(workflows) {
   return `${local} local workflow(s)`;
 }
 
-function detectLockstepVersions(repoDir, packageJsons, pyProjects, cargoTomls) {
+function detectLockstepVersions(repoDir, packageJsons, pyProjects, cargoTomls, pyInitVersions = []) {
   const sources = [];
+  const versionFile = path.join(repoDir, 'VERSION');
+  if (isFileSafe(versionFile)) {
+    const raw = fs.readFileSync(versionFile, 'utf8').trim();
+    if (/^\d+\.\d+\.\d+/.test(raw)) {
+      sources.push({ file: 'VERSION', version: raw });
+    }
+  }
   const rootPkg = packageJsons.find((p) => p.path === 'package.json');
   if (rootPkg?.version) {
     sources.push({ file: 'package.json', version: rootPkg.version });
+  }
+  for (const initVer of pyInitVersions) {
+    sources.push({ file: initVer.file, version: initVer.version });
+  }
+  const subAppPkgNames = new Set([
+    'frontend/package.json',
+    'web/package.json',
+    'ui/package.json',
+    'app/package.json',
+  ]);
+  for (const pkg of packageJsons) {
+    if (subAppPkgNames.has(pkg.path) && pkg.version) {
+      sources.push({ file: pkg.path, version: pkg.version });
+    }
   }
   const versionGo = path.join(repoDir, 'version.go');
   if (fs.existsSync(versionGo)) {
@@ -645,6 +744,47 @@ function detectLockstepVersions(repoDir, packageJsons, pyProjects, cargoTomls) {
     sources,
     inSync: unique.length <= 1,
     version: unique.length === 1 ? unique[0] : null,
+  };
+}
+
+function detectRuntimeParity(dockerfilesMeta, workflows, pyProjects) {
+  const mismatches = [];
+  const ciPython = [...new Set(workflows.flatMap((w) => w.pythonVersions ?? []))];
+  const dockerPython = [
+    ...new Set(dockerfilesMeta.flatMap((d) => d.pythonBaseVersions ?? [])),
+  ];
+  const linterPython = [
+    ...new Set(
+      pyProjects.flatMap((p) =>
+        [p.ruffTargetVersion, p.mypyPythonVersion].filter(Boolean),
+      ),
+    ),
+  ];
+  if (dockerPython.length > 0 && ciPython.length > 0) {
+    const ciMinors = ciPython.map((v) => v.match(/^(\d+\.\d+)/)?.[1]).filter(Boolean);
+    const drift = dockerPython.filter((v) => ciMinors.length > 0 && !ciMinors.includes(v));
+    if (drift.length > 0) {
+      mismatches.push(
+        `Dockerfile Python (${dockerPython.join(', ')}) differs from CI python-version (${ciPython.join(', ')})`,
+      );
+    }
+  }
+  if (dockerPython.length > 0 && linterPython.length > 0) {
+    const drift = dockerPython.filter((v) => !linterPython.includes(v));
+    if (drift.length > 0) {
+      mismatches.push(
+        `Dockerfile Python (${dockerPython.join(', ')}) differs from pyproject.toml ruff/mypy target (${linterPython.join(', ')})`,
+      );
+    }
+  }
+  return {
+    python: {
+      dockerfile: dockerPython,
+      ci: ciPython,
+      pyproject: linterPython,
+    },
+    mismatches,
+    inSync: mismatches.length === 0,
   };
 }
 
@@ -771,7 +911,7 @@ function checkPythonOutdated(repoDir, pyProj, requirementsMeta = []) {
   }
 }
 
-function recommendSkills(found, workflows) {
+function recommendSkills(found, workflows, dockerfilesMeta = []) {
   const skills = [];
   const add = (id, plugin, reason) => {
     if (!skills.some((s) => s.id === id)) {
@@ -779,7 +919,8 @@ function recommendSkills(found, workflows) {
     }
   };
 
-  if (found.goMods.length > 0 || found.dockerfiles.length > 0) {
+  const hasGoDocker = dockerfilesMeta.some((d) => d.goBaseVersions.length > 0);
+  if (found.goMods.length > 0 || (found.dockerfiles.length > 0 && (found.goFiles > 0 || hasGoDocker))) {
     add(
       'go-security-audit',
       'repo-authoring',
@@ -799,11 +940,19 @@ function recommendSkills(found, workflows) {
     }
     add('node-security-audit', 'repo-authoring', parts.join(' / '));
   }
-  if (
+  const hasPython =
     found.pyFiles > 0 ||
     found.pyProjects.length > 0 ||
-    found.requirements.length > 0
-  ) {
+    found.requirements.length > 0;
+  if (hasPython) {
+    const pySecurityParts = [
+      `${found.pyProjects.length} pyproject.toml`,
+      `${found.requirements.length} requirements file(s)`,
+    ];
+    if (found.dockerfiles.length > 0) {
+      pySecurityParts.push(`${found.dockerfiles.length} Dockerfile(s)`);
+    }
+    add('python-security-audit', 'repo-authoring', pySecurityParts.join(' / '));
     add(
       'python-readability',
       'python-readability',
@@ -858,6 +1007,55 @@ function recommendSkills(found, workflows) {
   return skills;
 }
 
+function recommendOptionalSkills(found, workflows) {
+  const skills = [];
+  const add = (id, plugin, reason) => {
+    if (!skills.some((s) => s.id === id)) {
+      skills.push({ id, plugin, reason });
+    }
+  };
+
+  const hasBackend =
+    found.pyFiles > 0 || found.goFiles > 0 || found.dockerfiles.length > 0;
+  if (hasBackend) {
+    add(
+      'app-security-hardening',
+      'repo-authoring',
+      'Optional deep pass: auth fail-closed defaults, impersonation, CWE-863 revocation & cloud API guards',
+    );
+  }
+  const hasFrontend =
+    found.hasFrontendUi ||
+    found.packageJsons.some((p) => /^(?:frontend|web|ui|app|site)\/package\.json$/.test(p));
+  if (hasFrontend) {
+    add(
+      'frontend-resilience-a11y',
+      'repo-authoring',
+      'Optional deep pass: AbortController race guards, ErrorBoundary, modal secret cleanup & WCAG 2.2 primitives',
+    );
+    add(
+      'a11y-debugging',
+      'chrome-devtools-plugin',
+      'Optional browser pass: live WCAG 2.2 / axe-core audit via Chrome DevTools MCP',
+    );
+  }
+  if (found.hasCloudRunSignals) {
+    add(
+      'gcp-cloud-run-audit',
+      'gcp-management',
+      'Optional infra pass: Cloud Run deploy.sh IAM least-privilege & live CEL verification gate',
+    );
+  }
+  if (workflows.some((w) => w.publishesGhcr && !w.verifiesAnonymousGhcrPull)) {
+    add(
+      'repo-health-audit',
+      'repo-authoring',
+      'GHCR release workflow lacks an anonymous pull visibility check',
+    );
+  }
+  return skills;
+}
+
 function scanTarget(targetDir, opts, preloadedSharedWorkflows) {
   if (!fs.existsSync(targetDir)) {
     return { path: targetDir, error: 'path does not exist' };
@@ -871,6 +1069,9 @@ function scanTarget(targetDir, opts, preloadedSharedWorkflows) {
   const pyProjects = found.pyProjects.map((p) => parsePyProject(targetDir, p));
   const requirementsMeta = found.requirements.map((p) =>
     parseRequirements(targetDir, p),
+  );
+  const dockerfilesMeta = found.dockerfiles.map((p) =>
+    parseDockerfile(targetDir, p),
   );
   const seenWorkflowKeys = new Set();
   const workflows = [];
@@ -895,6 +1096,8 @@ function scanTarget(targetDir, opts, preloadedSharedWorkflows) {
       goVersions: [...wf.goVersions],
       pythonVersions: [...wf.pythonVersions],
       usesGeminiCli: wf.usesGeminiCli,
+      publishesGhcr: wf.publishesGhcr,
+      verifiesAnonymousGhcrPull: wf.verifiesAnonymousGhcrPull,
     });
   }
   const lockstep = detectLockstepVersions(
@@ -902,8 +1105,11 @@ function scanTarget(targetDir, opts, preloadedSharedWorkflows) {
     packageJsons,
     pyProjects,
     found.cargoTomls,
+    found.pyInitVersions,
   );
-  const recommendedSkills = recommendSkills(found, workflows);
+  const runtimeParity = detectRuntimeParity(dockerfilesMeta, workflows, pyProjects);
+  const recommendedSkills = recommendSkills(found, workflows, dockerfilesMeta);
+  const optionalSkills = recommendOptionalSkills(found, workflows);
 
   const stacks = [];
   if (goMods.length > 0 || found.goFiles > 0) stacks.push('go');
@@ -955,17 +1161,22 @@ function scanTarget(targetDir, opts, preloadedSharedWorkflows) {
       xcodeProjects: found.xcodeProjects,
       cargoTomls: found.cargoTomls,
       dockerfiles: found.dockerfiles,
+      dockerfilesMeta,
       workflows,
       mcpConfigs: found.mcpConfigs,
     },
     lockstep,
+    runtimeParity,
     flags: {
       hasBeads: found.hasBeads,
       hasChangelog: found.hasChangelog,
       hasReadme: found.hasReadme,
       hasMakefile: found.hasMakefile,
+      hasDockerignore: found.hasDockerignore,
+      hasDeployScript: found.hasDeployScript,
     },
     recommendedSkills,
+    optionalSkills,
     outdated,
   };
 }
@@ -1034,6 +1245,20 @@ function renderMarkdown(report) {
         .join(', ');
       lines.push(`- **Lockstep Version**: ${status} — ${files}`);
     }
+    if (t.runtimeParity && !t.runtimeParity.inSync) {
+      lines.push(
+        `- **Runtime Parity**: **MISMATCH** — ${t.runtimeParity.mismatches.join('; ')}`,
+      );
+    }
+    if (t.manifests.dockerfiles.length > 0 && !t.flags.hasDockerignore) {
+      lines.push('- **Container Hygiene**: missing `.dockerignore`');
+    }
+    if (t.manifests.workflows.some((w) => w.publishesGhcr)) {
+      const gated = t.manifests.workflows.some((w) => w.verifiesAnonymousGhcrPull);
+      lines.push(
+        `- **GHCR Release**: publishes to \`ghcr.io\` (${gated ? 'anonymous pull gate present' : 'no anonymous pull gate — verify package is Public before tagging'})`,
+      );
+    }
     lines.push('');
 
     if (t.recommendedSkills.length > 0) {
@@ -1041,6 +1266,15 @@ function renderMarkdown(report) {
       lines.push('| Skill ID | Plugin | Triggered By |');
       lines.push('| :--- | :--- | :--- |');
       for (const s of t.recommendedSkills) {
+        lines.push(`| \`${s.id}\` | \`${s.plugin}\` | ${s.reason} |`);
+      }
+      lines.push('');
+    }
+    if (t.optionalSkills && t.optionalSkills.length > 0) {
+      lines.push('### Optional Deep-Audit Specialist Skills (Opt-In)');
+      lines.push('| Skill ID | Plugin | When to Include |');
+      lines.push('| :--- | :--- | :--- |');
+      for (const s of t.optionalSkills) {
         lines.push(`| \`${s.id}\` | \`${s.plugin}\` | ${s.reason} |`);
       }
       lines.push('');
@@ -1151,6 +1385,9 @@ Options:
       anyLockstepMismatch: targets.some(
         (t) => t.lockstep && !t.lockstep.inSync,
       ),
+      anyRuntimeParityMismatch: targets.some(
+        (t) => t.runtimeParity && !t.runtimeParity.inSync,
+      ),
     },
   };
 
@@ -1163,9 +1400,12 @@ Options:
 
 export {
   checkPythonOutdated,
+  detectLockstepVersions,
+  detectRuntimeParity,
   discoverSubprojects,
   loadSharedWorkflows,
   parseArgs,
+  parseDockerfile,
   parsePyProject,
   parseRequirements,
   parseUvLock,
