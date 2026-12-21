@@ -8,7 +8,7 @@ Welcome to the `agent-skills` repository. This repository packages specialized e
 
 ## Available Plugins & Skills
 
-The repository is organized into 19 thematic plugins under `plugins/`:
+The repository is organized into 20 thematic plugins under `plugins/`:
 
 ### 1. 🎤 AI Pop (`plugins/ai-pop`)
 *Virtual music artist production suite: lore planning, audio synthesis, visual design, and web player compilation.*
@@ -117,6 +117,10 @@ The repository is organized into 19 thematic plugins under `plugins/`:
 ### 19. 📐 Go Formal Verification (`plugins/go-formal-verification`)
 *Formal verification of Go packages in Lean 4 via `go2lean`: preflight dependency audits, `//lean:` contract authoring, `GoM` monad proof completion with optional `lean-lsp-mcp` integration, and zero-sorry verification gates.*
 - **`go2lean-verify`**: Guides end-to-end formal verification of Go packages in Lean 4 across both `kitproj/go2lean` (`//lean:` contracts, `Verify/Gen/` & `Verify/Proofs/`, `go_verify`/`vcgen`) and `fooexec/go2lean` (`run`/`explore` panic, overflow, and concurrency checks), with a bundled `mcp.json` (`lean-lsp-mcp` over `stdio`), a zero-dependency preflight & `go2lean needs` scanner (`scripts/preflight_go2lean.sh`), and a contract/monad reference (`references/CONTRACTS.md`).
+
+### 20. 🧵 Stitch Loop (`plugins/stitch-loop`)
+*Orchestrates human + coding-agent collaboration with Google Stitch Loop workspaces: repo pinning (`.stitch.json`), upfront workspace guardrail skills and solution spec patching, insight triage and wave planning, full-diff batch PR review and conflict-safe landing, branch hygiene, and CLI feedback.*
+- **`stitch-loop-workflow`**: End-to-end playbook for working with Google Stitch Loop across GitHub repositories — workspace discovery and `.stitch.json` pinning, consolidated `<repo>-guardrails` workspace skills (`references/workspace-guardrails-template.md`), solution `specMarkdown` patching, insight triage (`stitch_dismiss`), conflict-minimized wave ordering, untruncated batch PR review and symbol-safe merging (`references/pr-review-and-landing-playbook.md`), stale branch cleanup, and `stitch feedback`.
 
 ---
 

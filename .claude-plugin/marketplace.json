@@ -190,6 +190,14 @@
       "skills": [
         "./plugins/go-formal-verification/skills/go2lean-verify"
       ]
+    },
+    {
+      "name": "stitch-loop",
+      "source": "./plugins/stitch-loop",
+      "description": "Orchestrates human + coding-agent collaboration with Google Stitch Loop workspaces: repo pinning (.stitch.json), upfront workspace guardrail skills and solution spec patching, insight triage and wave planning, full-diff batch PR review and conflict-safe landing, branch hygiene, and CLI feedback.",
+      "skills": [
+        "./plugins/stitch-loop/skills/stitch-loop-workflow"
+      ]
     }
   ]
 }

@@ -69,7 +69,7 @@ export const PINNED_FIELDS = ["version", "status", "commit"];
 /** Fields that may never be absent: without these there is no pin at all. */
 export const REQUIRED_FIELDS = ["id", "name", "home", "repository", "commit"];
 
-const SHA1_HEX_LEN = 20 * 2;
+const SHA1_HEX_LEN = 160 / 4;
 const SHA1 = new RegExp(`^[0-9a-f]{${SHA1_HEX_LEN}}$`);
 
 /**
