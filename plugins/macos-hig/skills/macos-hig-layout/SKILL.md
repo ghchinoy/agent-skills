@@ -1,28 +1,67 @@
 ---
 name: macos-hig-layout
-description: "Guidelines and assistance for creating macOS applications compliant with Apple's Human Interface Guidelines regarding Layout, Window Management, and Displays."
+description: "Guidelines and assistance for creating macOS applications compliant with Apple's Human Interface Guidelines regarding App Anatomy, Scenes, Windows, Split Views, Inspectors, Toolbars, and Displays."
 license: Apache-2.0
 metadata:
-  version: "1.0.0"
+  author: ghchinoy
+  version: "2.0.0"
 ---
 
-# macOS HIG: Layout & Window Management
+# macOS HIG: Layout, Scenes & Window Management
 
-This skill provides expert guidance for macOS app design and development focusing on displays, ergonomics, and window behavior.
+Design and implement native macOS app anatomy, desktop windowing, split-view navigation, inspectors, toolbars, and multi-display ergonomics aligned with Apple's macOS Human Interface Guidelines (macOS 26 Tahoe / macOS 27+).
 
-## Core Principles
-1. **Displays**: macOS apps run on large, high-resolution displays. Connect multiple displays seamlessly.
-2. **Ergonomics**: Viewers sit 1 to 3 feet away. Maintain a comfortable information density. Avoid straining the user's eyes.
-3. **App Interactions**: Users frequently have multiple apps open. Ensure smooth transitions between active and inactive states.
+## Bundled References
 
-## Best Practices
-- **Leverage Large Displays**: Present more content in fewer nested levels with less need for modality.
-- **Window Management**: Let people resize, hide, show, and move your windows to fit their work style and device configuration.
-- **Full-Screen Mode**: Support full-screen mode to offer a distraction-free context.
-- **Personalization**: Let people customize toolbars and configure windows to display the views they use most.
+- `references/WindowManagement.swift` — Idiomatic SwiftUI macOS scenes (`WindowGroup`, `DocumentGroup` notes, `Window`, `UtilityWindow`, `Settings`, `MenuBarExtra`), `NavigationSplitView` + trailing `.inspector`, customizable toolbar, and sensible resize constraints.
+- `references/LAYOUT_PATTERNS.md` — Decision matrix for macOS scenes, sidebar vs. inspector roles, anti-iOS-hallucination rules, toolbar design, and modality guidelines.
+
+---
+
+## 1. Core Desktop Ergonomics
+1. **Large & Multi-Display Canvas:** Users run macOS on large, high-resolution, and multi-display setups at 1–3 feet viewing distance. Present rich, scannable multi-pane content with fewer nested navigation levels and minimal modality.
+2. **Fluid Window Management:** Let people resize, tile, hide, show, move across displays, and take windows into Full-Screen mode without visual glitches or broken layouts.
+3. **Active vs. Inactive States:** Users keep many windows open simultaneously. Let system controls, titlebars, and accent highlights dim naturally when a window moves to the background.
+4. **Personalization:** Support customizable toolbars (`.toolbar(id:)`), collapsible sidebars and inspectors, and remembered window placement/sizing.
+
+---
+
+## 2. Standard macOS Scenes & App Anatomy
+
+Avoid reinventing desktop chrome or importing iOS navigation habits into macOS:
+
+| Purpose | Idiomatic macOS Scene / Pattern | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Primary app window(s) | `WindowGroup` (or `DocumentGroup` for file-based apps) | Single fixed-size non-resizable window |
+| Single-instance tool/palette | `Window("...", id:)` or `UtilityWindow("...", id:)` | Re-spawning duplicate tool windows |
+| App preferences | Dedicated `Settings { ... }` scene (`⌘,`) + `SettingsLink` | In-app modal sheet, sidebar tab, or custom "Preferences" window |
+| Persistent status utility | `MenuBarExtra` (use sparingly, only for status/utility workflows) | Hiding a full workspace app solely inside a menu bar popover |
+| Primary app navigation | Leading sidebar via `NavigationSplitView` + `SidebarCommands` | iOS bottom tab bar, `.tabViewStyle(.page)`, or deprecated `NavigationView` |
+| Contextual item properties | Trailing `.inspector(isPresented:)` + `InspectorCommands` | Stuffing inspector properties into a leading sidebar or modal sheet |
+
+---
+
+## 3. Toolbars, Sidebars & Inspectors
+
+- **Unified Toolbar Chrome:** Place high-frequency window actions, sidebar/inspector toggles, and search in `.toolbar` integrated with the window titlebar. Avoid painting opaque custom backgrounds over toolbars or sidebars so Liquid Glass translucency and scroll edge effects work automatically.
+- **Customizable Toolbars & Menu Bar Parity:** Use `.toolbar(id:)` + `ToolbarItem(id:)` where appropriate so users can customize or hide the toolbar. **Every toolbar command must also exist in the Menu Bar** (see `macos-hig-interaction`).
+- **Sidebar vs. Inspector Separation:**
+  - **Leading Sidebar** answers *"what am I navigating to?"* (collections, projects, workspaces).
+  - **Trailing Inspector** answers *"what are the properties of my current selection?"* (metadata, formatting, attributes).
+- **Modality Discipline:** Reserve sheets and alerts for focused, self-contained decisions that genuinely block progress on the parent window. Prefer popovers, inspectors, or inline panels when users need to reference underlying content.
+
+---
+
+## 4. Window Sizing, Tiling & Full-Screen
+- Always define realistic `.frame(minWidth: ..., minHeight: ...)` bounds on primary content so users cannot collapse layouts into clipped text or overlapping controls, while avoiding unnecessary `maxWidth`/`maxHeight` caps on workspace windows.
+- Set a comfortable `.defaultSize(width:height:)` and `.windowResizability(.contentMinSize)` (or `.contentSize` strictly for compact fixed-content utility/settings windows).
+- Verify that every primary window works cleanly in macOS Window Tiling (left/right halves, quarters) and native Full-Screen mode without clipping toolbars or losing safe-area breathing room.
+
+---
 
 ## Instructions
-When assisting a user with macOS UI/UX:
-- ALWAYS check if the proposed layout forces unnecessary modality instead of using available screen space.
-- Review window resize constraints: verify that minimum and maximum window sizes are reasonable.
-- Ensure the application properly handles active vs. inactive window states visually (e.g., dimming inactive elements).
+When assisting with macOS layout, navigation, or windowing:
+1. Read `references/LAYOUT_PATTERNS.md` when choosing scenes, deciding between sheets/popovers/inspectors, or auditing iOS-to-macOS port mistakes.
+2. Reference `references/WindowManagement.swift` for idiomatic SwiftUI scene declarations, toolbar customization, and resize bounds.
+3. Flag unnecessary modality, non-resizable main windows, deprecated `NavigationView`, iOS-style bottom tab bars, or modal Settings sheets as HIG violations.
+4. Coordinate with `macos-hig-foundations` for Liquid Glass materials/accessibility and `macos-hig-reviewer` for static + live window geometry verification.

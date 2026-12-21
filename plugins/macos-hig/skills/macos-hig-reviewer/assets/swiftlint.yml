@@ -1,34 +1,66 @@
-# macos-hig-reviewer custom SwiftLint rules
-# This configuration encourages idiomatic macOS Swift code.
+# macos-hig-reviewer custom SwiftLint rules (v2.0.0)
+# Low-noise macOS HIG rules for idiomatic SwiftUI and AppKit projects.
+
+excluded:
+  - .build
+  - DerivedData
+  - Pods
+  - Carthage
+  - Tests
+  - UITests
 
 disabled_rules:
   - trailing_whitespace
   - line_length
 
 opt_in_rules:
+  - accessibility_label_for_image
+  - accessibility_trait_for_button
   - empty_count
   - implicit_return
+  - private_swiftui_state
   - unneeded_parentheses_in_closure_argument
   - vertical_parameter_alignment_on_call
-  - anyobject_protocol
-  - file_header
 
-# Custom rules to flag iOS-only patterns or encourage macOS HIG compliance
 custom_rules:
   no_uikit_imports:
-    name: "UIKit Import"
-    regex: "import UIKit"
-    message: "macOS applications should use AppKit or SwiftUI natively instead of UIKit."
-    severity: warning
-
-  menu_bar_check:
-    name: "Missing Menu Bar Configuration"
-    regex: "@main\\s+struct.*App\\s*\\{[\\s\\S]*?\\}(?![\\s\\S]*\\.commands)"
-    message: "Consider adding a .commands modifier to your App definition to provide a standard macOS Menu Bar."
-    severity: warning
+    name: "UIKit Import on macOS"
+    regex: "^\\s*import\\s+UIKit\\b"
+    message: "macOS applications should use AppKit or SwiftUI natively instead of UIKit (or guard inside #if os(iOS))."
+    severity: error
 
   avoid_ios_navigation_styles:
-    name: "Avoid iOS Navigation Styles"
-    regex: "\\.navigationBarTitleDisplayMode"
-    message: "iOS-specific navigation modifiers might look out of place on macOS. Prefer idiomatic macOS layouts like NavigationSplitView or Window toolbars."
+    name: "Avoid iOS Navigation Modifiers"
+    regex: "\\.(navigationBarTitleDisplayMode|navigationBarTitle|navigationBarItems)\\s*\\(|\\.tabViewStyle\\s*\\(\\s*\\.page\\b"
+    message: "iOS-specific navigation modifiers do not belong on macOS. Prefer NavigationSplitView, .toolbar, and native macOS chrome."
+    severity: warning
+
+  avoid_deprecated_navigation_view:
+    name: "Deprecated NavigationView"
+    regex: "\\bNavigationView\\s*\\{"
+    message: "NavigationView is deprecated. Use NavigationSplitView for multi-column macOS layouts or NavigationStack for linear detail drill-down."
+    severity: warning
+
+  avoid_deprecated_corner_radius:
+    name: "Deprecated cornerRadius Modifier"
+    regex: "\\.cornerRadius\\s*\\("
+    message: "Prefer .clipShape(.rect(cornerRadius:)) or RoundedRectangle(cornerRadius:style: .continuous)."
+    severity: warning
+
+  avoid_legacy_preferences_copy:
+    name: "Legacy Preferences Copy"
+    regex: "(Button|Text|CommandMenu|Window|Menu|Label)\\s*\\(\\s*\"[^\"]*\\bPreferences\\b[^\"]*\""
+    message: "Use 'Settings' instead of legacy 'Preferences' on macOS 13+ (wired via the SwiftUI Settings scene)."
+    severity: warning
+
+  avoid_hardcoded_bw_colors:
+    name: "Hardcoded White/Black Color"
+    regex: "\\bColor\\.(white|black)\\b"
+    message: "Prefer semantic system colors (.primary, .secondary, Color(nsColor: .windowBackgroundColor)) so Dark Mode and Increase Contrast adapt automatically."
+    severity: warning
+
+  avoid_nscursor_push_in_hover:
+    name: "NSCursor.push() Cursor-Leak Hazard"
+    regex: "\\bNSCursor\\.[A-Za-z_]+\\.push\\s*\\("
+    message: "NSCursor.push() inside SwiftUI .onHover frequently leaks stuck cursors on view disappearance. Prefer .pointerStyle(_:) on macOS 15+."
     severity: warning

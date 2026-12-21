@@ -259,15 +259,12 @@ test("D4: the pointer condition fires, does not fire, and ignores fenced text", 
 
 // ── I4 ─────────────────────────────────────────────────────────────────────
 
-/** The proposal's four orphans, quoted from §3.7 as PATH SUFFIXES. */
+/** Remaining skill-level reference orphan from proposal §3.7 (the three Swift references were linked). */
 const PROPOSAL_I4_SUFFIXES = [
-  "references/CommandsAndMenus.swift",
-  "references/HoverAndInputs.swift",
-  "references/WindowManagement.swift",
   "references/sample-mcp-audit-report.md",
 ];
 
-test("I4: the derived orphan set STRICTLY CONTAINS the four the proposal listed", async () => {
+test("I4: the derived orphan set STRICTLY CONTAINS the remaining proposal reference orphan", async () => {
   const skills = await skillsWithResources();
   const derived = skills.flatMap((s) => adviseOrphans(s.raw, s).map((a) => a.file)).sort();
 
@@ -275,12 +272,12 @@ test("I4: the derived orphan set STRICTLY CONTAINS the four the proposal listed"
   // a failure is readable without opening advise.mjs.
   assert.equal(
     derived.length,
-    9,
+    6,
     `predicate: a resource file whose own SKILL.md never contains its name. Derived ` +
       `${derived.length} orphans across ${skills.length} skills:\n  ${derived.join("\n  ")}`,
   );
 
-  // MEMBERSHIP, not just the total — Standard 32. Each of the proposal's four
+  // MEMBERSHIP, not just the total — Standard 32. Each remaining proposal orphan
   // must be present, matched by suffix so this file names no skill.
   for (const suffix of PROPOSAL_I4_SUFFIXES) {
     assert.equal(
@@ -294,12 +291,12 @@ test("I4: the derived orphan set STRICTLY CONTAINS the four the proposal listed"
   // makes the two sets equal, that is a real event and should be looked at.
   assert.ok(
     derived.length > PROPOSAL_I4_SUFFIXES.length,
-    `the derived orphan set is no longer strictly larger than the proposal's four`,
+    `the derived orphan set is no longer strictly larger than the remaining proposal reference orphan`,
   );
 
   // The five extras contain no SKILL-LEVEL reference, which is the exact shape
   // of the proposal's omission: §3.7's heading says "resources", its list is
-  // four references, and every file it left out is in another group. Matched on
+  // references, and every file it left out is in another group. Matched on
   // the group segment rather than on the substring "/references/", because two
   // of the extras live under an assets/ tree that has a references/ directory
   // of its own — sample content inside an asset, §3.5's first glob trap, and
@@ -310,11 +307,11 @@ test("I4: the derived orphan set STRICTLY CONTAINS the four the proposal listed"
   assert.deepEqual(
     extras.filter((e) => skillLevel(e, "references")),
     [],
-    `the proposal's four are no longer ALL of the orphaned skill-level references: ` +
+    `the remaining proposal suffix is no longer ALL of the orphaned skill-level references: ` +
       `${JSON.stringify(extras)}`,
   );
-  // ...and the discriminator is live: it does select the proposal's four.
-  assert.equal(derived.filter((d) => skillLevel(d, "references")).length, 4);
+  // ...and the discriminator is live: it selects the remaining skill-level reference orphan.
+  assert.equal(derived.filter((d) => skillLevel(d, "references")).length, 1);
 });
 
 test("I4: two mention-detectors with different loss profiles select the same set", async () => {
@@ -351,8 +348,8 @@ test("I4: two mention-detectors with different loss profiles select the same set
     { onlyLoose: [], onlyStrict: [] },
     "the two mention-detectors disagree, so the orphan population depends on which one runs",
   );
-  assert.equal(loose.size, 9, `variant 1 selected ${loose.size}`);
-  assert.equal(strict.size, 9, `variant 2 selected ${strict.size}`);
+  assert.equal(loose.size, 6, `variant 1 selected ${loose.size}`);
+  assert.equal(strict.size, 6, `variant 2 selected ${strict.size}`);
 
   // A comparison of two empty sets is not agreement. The variants must both be
   // capable of selecting and of rejecting.

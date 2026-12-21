@@ -20,8 +20,9 @@
     {
       "name": "macos-hig",
       "source": "./plugins/macos-hig",
-      "description": "macOS Human Interface Guidelines assistance and code reviewers for layout, interactions, and HIG compliance.",
+      "description": "macOS Human Interface Guidelines suite covering Liquid Glass foundations, desktop scenes and layout, keyboard/pointer/touch interactions, and 3-tier HIG compliance validation (static Swift/.app bundle scanner, live AXUIElement window inspector, and XCTest accessibility oracle).",
       "skills": [
+        "./plugins/macos-hig/skills/macos-hig-foundations",
         "./plugins/macos-hig/skills/macos-hig-layout",
         "./plugins/macos-hig/skills/macos-hig-interaction",
         "./plugins/macos-hig/skills/macos-hig-reviewer"
