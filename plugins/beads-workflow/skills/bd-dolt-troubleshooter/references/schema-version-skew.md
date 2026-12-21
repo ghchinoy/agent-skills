@@ -232,7 +232,7 @@ When `bd` hits schema skew, its terminal error prompt instructs you to run `CGO_
    local source build may show a tag version string while being commits ahead. Use:
    ```bash
    go version -m "$(which bd)"
-   # Look for the `mod` line — a clean tag (e.g. v1.3.4) means an official release;
+   # Look for the `mod` line — a clean tag (e.g. v1.4.1) means an official release;
    # a pseudo-version (v1.x.x-0.YYYYMMDDHHMMSS-<hash>) means an untagged commit.
    ```
    Then find the target (the version that migrated the DB) by checking `go version -m`
@@ -299,7 +299,7 @@ go list -m -json github.com/steveyegge/beads@latest   # highest tagged release +
 go list -m -json github.com/steveyegge/beads@main     # main-tip pseudo-version + commit timestamp
 ```
 
-Compare the `"Time"` timestamps and migration files (`internal/storage/schema/migrations/`), **not** the `vX.Y.Z` prefix of `@main`'s pseudo-version! When patch releases (e.g. `v1.3.2`–`v1.3.4`) are cut on a release branch while `main` continues toward `v1.4.0`, Go's `@main` pseudo-version retains the older branch-point tag prefix (`v1.3.1-0.20261113...`) even though `main` is newer in commit time and several schema migrations ahead (`0074` vs `0066`). Conversely, if you are already on `@latest` and the DB is still ahead, skip straight to the next section (and do **not** install `@main` on machines where `@latest` already satisfies the DB, or you will advance sibling repos onto unreleased migrations).
+Compare the `"Time"` timestamps and migration files (`internal/storage/schema/migrations/`), **not** the `vX.Y.Z` prefix of `@main`'s pseudo-version! When patch releases (e.g. `v1.3.2`–`v1.3.4`) are cut on a release branch while `main` continues toward the next minor release (e.g. `v1.4.x` / `v1.5.x`), Go's `@main` pseudo-version retains the older branch-point tag prefix even though `main` is newer in commit time and several schema migrations ahead. Conversely, if you are already on `@latest` and the DB is still ahead, skip straight to the next section (and do **not** install `@main` on machines where `@latest` already satisfies the DB, or you will advance sibling repos onto unreleased migrations).
 
 ---
 

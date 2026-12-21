@@ -55,7 +55,7 @@ To retain complete diagnostic integrity and prevent hidden database corruption o
 Instead of manually resolving ICU compiler flags or hunting down shadowed binary installations across your PATH, execute the bundled cross-platform restoration utility:
 
 ```bash
-# Safe default — rebuild against @latest (highest stable tag) with full CGO + ICU support
+# Safe default — install verified @latest (highest stable tag) with full CGO support
 # and symlink shadowed PATH binaries:
 scripts/restore-bd.sh
 
@@ -63,14 +63,14 @@ scripts/restore-bd.sh
 scripts/restore-bd.sh --main
 
 # Or target a specific release tag/pseudo-version:
-scripts/restore-bd.sh v1.3.4
+scripts/restore-bd.sh v1.4.1
 ```
 
 What `scripts/restore-bd.sh` does automatically:
 * **Safe Target Selection:** Defaults to `@latest` so routine upgrades do not pull unreleased `@main` SQL migrations that would skew sibling repos; accepts `--main` or an explicit `<tag|commit>` when needed.
-* **OS & ICU Discovery:** Probes macOS Homebrew (`brew --prefix icu4c` or versioned packages like `icu4c@78`) or Linux system include paths / `pkg-config`, exporting required `CGO_CFLAGS`, `CGO_CPPFLAGS`, and `CGO_LDFLAGS`.
-* **CGO Compilation:** Invokes `CGO_ENABLED=1 go install github.com/steveyegge/beads/cmd/bd@<target>`.
-* **PATH Symlink Synchronization:** Scans `which -a bd` to identify duplicate or shadowed binary installations (such as `~/.local/bin/bd` taking precedence over `~/go/bin/bd`) and symlinks them (`ln -sf`) to the primary Go binary so both immediate and future `go install` upgrades stay synchronized.
+* **Verified Official Release Fast-Path (Tagged Releases):** For `@latest` and `vX.Y.Z` tags, downloads the official GitHub Release tarball (`beads_<ver>_<os>_<arch>.tar.gz`), verifies SHA256 against `checksums.txt`, and confirms `CGO_ENABLED=1` via `go version -m`. This avoids slow compiles and macOS Xcode/CommandLineTools SDK linker mismatches (e.g. `tapi error: unknown architecture arm64e.x1-macos` when CLT SDK outpaces Xcode `ld`). Pass `--source` to force local `go install`.
+* **OS & ICU Discovery (Source Fallback / `--main`):** Probes macOS Homebrew (`brew --prefix icu4c` or versioned packages like `icu4c@78`) or Linux system include paths / `pkg-config`, exporting required `CGO_CFLAGS`, `CGO_CPPFLAGS`, and `CGO_LDFLAGS` (falling back to `-tags gms_pure_go` with `CGO_ENABLED=1` when ICU headers are absent).
+* **PATH Symlink Synchronization & `dolt >= 2.6.0` Check:** Scans `which -a bd` to symlink shadowed copies to the primary Go binary, and warns if `bd v1.4+` is paired with `dolt < 2.6.0`.
 
 ---
 
@@ -92,8 +92,8 @@ export CGO_CFLAGS="-I$ICU/include"
 export CGO_CPPFLAGS="-I$ICU/include"
 export CGO_LDFLAGS="-L$ICU/lib"
 
-# 3. Compile and install against main
-go install github.com/steveyegge/beads/cmd/bd@main
+# 3. Compile and install latest stable release (use @main only if DB is ahead of all tags)
+go install github.com/steveyegge/beads/cmd/bd@latest
 ```
 
 ### Linux (`Linux`)
@@ -108,7 +108,7 @@ On most Linux distributions, ICU libraries lodge directly inside system compiler
 
 Manual Linux compilation command after installing development packages:
 ```bash
-CGO_ENABLED=1 go install github.com/steveyegge/beads/cmd/bd@main
+CGO_ENABLED=1 go install github.com/steveyegge/beads/cmd/bd@latest
 ```
 
 ---

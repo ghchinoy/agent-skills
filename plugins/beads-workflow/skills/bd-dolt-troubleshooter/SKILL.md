@@ -26,8 +26,9 @@ from a mismatch between four layers:
 When `bd` refuses to open with `refusing to auto-apply N pending schema migrations to a remote-backed database (vX -> vY)` — or when `.beads/.local_version` was already stamped with the new CLI version so `bd list` skips the gate prompt and fails directly with `Error: search count issues: Error 1105 (HY000): table "i" does not have column "storage_class"`:
 
 1. **Check with the human operator**: Confirm whether another clone has already migrated and pushed.
-2. **Run `bd dolt pull`**: Check if the remote already has the migrated schema.
-3. **If this machine is the single designated migrator**:
+2. **Run `bd dolt pull`**: Check if the remote already has the migrated schema (and satisfy `bd v1.4+` smart gate `#4516`). If `bd dolt pull` fails with `no common ancestor`, **stop** and follow `references/recovery-playbook.md` → **Case K** to compare local `main` vs `origin/main` via read-only SQL before migrating or force-pushing.
+3. **Verify `dolt >= 2.6.0` for `bd v1.4+`**: In server mode, `bd v1.4+` refuses `dolt < 2.6.0`. Upgrade `dolt` and restart this repo's server (`bd dolt stop && bd dolt start`) before migrating.
+4. **If this machine is the single designated migrator**:
    ```bash
    cp -R .beads/dolt /tmp/bd-raw-snapshot-$(date +%s)
    cp .beads/issues.jsonl /tmp/beads-backup.jsonl
@@ -42,7 +43,7 @@ When `bd` refuses to open with `refusing to auto-apply N pending schema migratio
    bd doctor
    bd dolt push
    ```
-4. **If another clone already migrated**: Do NOT run `--force`. Run `bd bootstrap` to adopt the remote schema.
+5. **If another clone already migrated**: Do NOT run `--force`. Run `bd bootstrap` to adopt the remote schema.
 
 If `bd` instead refuses with `legacy Dolt server workspace from bd 0.55–0.62 detected; explicit migration is required`, **do not run `scripts/repair.sh` directly** — check raw Dolt row count vs `.beads/issues.jsonl` and follow `references/recovery-playbook.md` → **Case J**.
 
@@ -299,16 +300,21 @@ git commit -m "chore(bd): untrack corrupt dolt backup; resync issues.jsonl"
    alone is benign. Conversely, a binary built from local source may show a tag
    version string while being commits and schema migrations ahead. Always verify
    with `go version -m "$(which bd)"` (or `scripts/inspect-binary.sh`): a clean
-   `mod github.com/steveyegge/beads v1.3.4` line confirms a tagged release, whereas
+   `mod github.com/steveyegge/beads v1.4.1` line confirms a tagged release, whereas
    a `vX.Y.Z-0.YYYYMMDDHHMMSS-<hash>` pseudo-version means an untagged commit.
 9. **Default upgrades to the latest stable tag (`@latest`), NOT `@main` — unless a DB is already ahead of all tags.**
-   `@main` frequently carries unreleased `vNext` SQL migrations (e.g. `0067`–`0074`
-   while stable `v1.3.4` is at `0066`); blindly installing `@main` will advance
-   local/shared databases forward and schema-skew sibling repos or other machines
-   running stable tags. `scripts/restore-bd.sh` defaults to `@latest` (with `CGO_ENABLED=1`
-   and symlinked PATH sync). Only pass `./scripts/restore-bd.sh --main` or a specific
-   `<commit>` after `go list -m -json github.com/steveyegge/beads@latest` confirms
-   you're already on the latest tag and the database schema is still ahead.
+   `@main` frequently carries unreleased `vNext` SQL migrations ahead of the latest
+   stable tag (e.g., when stable `v1.4.1` is at schema `v74` and `main` advances to
+   `v75+`); blindly installing `@main` will advance local/shared databases forward
+   and schema-skew sibling repos or other machines running stable tags.
+   `scripts/restore-bd.sh` defaults to `@latest` (using the SHA256-verified official
+   `CGO_ENABLED=1` GitHub Release tarball for tagged releases, with `go install`
+   CGO fallback and symlinked PATH sync). Only pass `./scripts/restore-bd.sh --main`
+   or a specific `<commit>` after `go list -m -json github.com/steveyegge/beads@latest`
+   confirms you're already on the latest tag and the database schema is still ahead.
+   Also note that **`bd v1.4+` requires `dolt >= 2.6.0` outside embedded mode** —
+   upgrade `dolt` and restart running per-project `dolt sql-server` instances when
+   crossing `v1.3 -> v1.4`.
 10. **A repo-fingerprint mismatch after adding a remote late is expected, not
     corruption.** `bd init` computes `repo_id` from `git config remote.origin.url`
     when available, falling back to `sha256(realpath(repo_root))` when no remote
@@ -322,11 +328,12 @@ git commit -m "chore(bd): untrack corrupt dolt backup; resync issues.jsonl"
     - `bd doctor --fix --yes` (auto-applies all fixable doctor issues)
     - `echo y | bd migrate --update-repo-id` (bypasses interactive confirmation for repo ID updates)
     - `bd migrate schema --force && bd migrate --force` (overrides remote schema gate on designated migrator and applies both SQL table and metadata migrations in `bd v1.3.x+`)
-12. **Resolve "Dolt Remote vs Git Origin" endpoint conflicts without breaking GCS federation.**
-    Running `bd init` in a repository with a git `origin` remote (`git+ssh://...`) often auto-populates `.beads/config.yaml` (`sync.remote`) and Dolt's `origin` remote with the git SSH URL, causing `bd doctor` to warn `Dolt Remote vs Git Origin: 1 Dolt remote(s) match the git origin URL: origin`. **Never blindly run `bd config set dolt.local-only true`** when remote viewers (such as `beads-run` / Beads Explorer) rely on GCS bucket federation — `dolt.local-only: true` globally disables all Dolt remote sync (`Remote sync: disabled (dolt.local-only=true)`). Instead:
-    - Check `git log -p -- .beads/config.yaml` and sibling project configs (`grep -h -A1 "^sync:" ~/projects/*/.beads/config.yaml`) to see if the project uses a GCS federation bucket (`gs://<bucket>/<project-id>`).
-    - If federated via GCS: remove `dolt.local-only: true` from `.beads/config.yaml`, set `sync.remote: "gs://<bucket>/<project-id>"`, replace the Dolt `origin` remote (`bd dolt remote remove origin && bd dolt remote add origin gs://<bucket>/<project-id>`), and run `bd dolt push --no-adopt && bd sync`.
-    - If not federated (local + git `issues.jsonl` only): run `bd dolt remote remove origin` and clean up the leftover empty `sync:` stub in `.beads/config.yaml` rather than setting `dolt.local-only: true` (which blocks future federation unless explicitly desired).
+12. **Resolve "Dolt Remote vs Git Origin" endpoint conflicts without breaking GCS federation or intentional GitHub `refs/dolt/data` sync.**
+    Running `bd init` in a repository with a git `origin` remote (`git+ssh://...`) often auto-populates `.beads/config.yaml` (`sync.remote`) and Dolt's `origin` remote with the git SSH URL, causing `bd doctor` to warn `Dolt Remote vs Git Origin: 1 Dolt remote(s) match the git origin URL: origin`. **Never blindly run `bd config set dolt.local-only true` or `bd dolt remote remove origin`** without checking how the repo syncs:
+    - Check `git ls-remote origin refs/dolt/*`, `git log -p -- .beads/config.yaml`, and sibling project configs (`grep -h -A1 "^sync:" ~/projects/*/.beads/config.yaml`) first.
+    - **Federated via GCS:** remove `dolt.local-only: true` from `.beads/config.yaml`, set `sync.remote: "gs://<bucket>/<project-id>"`, replace the Dolt `origin` remote (`bd dolt remote remove origin && bd dolt remote add origin gs://<bucket>/<project-id>`), and run `bd dolt push --no-adopt && bd sync`.
+    - **Intentionally syncing via GitHub `refs/dolt/data`** (`git ls-remote origin refs/dolt/*` returns a ref and the project wants GitHub-backed Dolt sync): keep `origin` intact, document `refs/dolt/data` hygiene in `AGENTS.md` (`bd bootstrap` on fresh clones, single designated migrator, `bd export -o .beads/issues.jsonl` before git commits), and treat the `Dolt Remote vs Git Origin` warning in `bd doctor` as expected.
+    - **Strictly local-only + git `issues.jsonl`:** run `bd dolt remote remove origin` and clean up the leftover empty `sync:` stub in `.beads/config.yaml` rather than setting `dolt.local-only: true` (which blocks future federation unless explicitly desired).
     - **Verify remotes with `bd dolt remote list`:** In server mode, `bd dolt show` may report `Remotes: (none)` even when a remote is registered in Dolt. Always confirm configured remotes with `bd dolt remote list`.
     - **Watch for implicit git commits:** `bd init`, `bd dolt remote remove`, and `bd dolt remote add` all auto-commit to git, will sweep in anything currently staged in the git index, and can leave a commented `# remote:` stub in `.beads/config.yaml`. Keep the index clean beforehand, inspect `git log` / `git diff <base>..HEAD`, and squash or reset stray auto-commits cleanly before pushing.
 
@@ -374,15 +381,15 @@ project `AGENTS.md`.
 - `references/schema-version-skew.md` — detailed runbooks for schema version skew (remote migration blocks, client behind DB, unreleased builds)
 - `references/symptoms.md` — symptom → cause → fix lookup table
 - `references/recovery-playbook.md` — step-by-step recovery for harder cases
-  (lost writes, divergent Dolt vs JSONL, restoring from `bd backup`, and
-  multi-server lock contention in Case F)
+  (lost writes, divergent Dolt vs JSONL, restoring from `bd backup`,
+  multi-server lock contention in Case F, and divergent `no common ancestor`
+  remote histories in Case K)
 - `references/cgo-and-schema-drift.md` — detailed runbook on CGO ICU dependencies,
   pure-Go degraded test warnings, multi-agent `@main` schema drift, and cross-platform compilation
-- `scripts/diagnose.sh` — read-only (or `--probe` for write test): primary health check for engine mode, missing/misplaced server-mode databases, schema skew, repo fingerprint, PATH shadowing, backup corruption, and Dolt/JSONL agreement
-- `scripts/repair.sh` — unified automated repair: creates a raw snapshot backup, bootstraps/relocates missing server-mode databases, clears corrupt backup files, applies schema migrations (`--force`), updates repo fingerprints, untracks local files, runs `bd doctor --fix --yes` + `bd vc commit`, refreshes active git hooks, and exports clean JSONL
+- `scripts/diagnose.sh` — read-only (or `--probe` for write test): primary health check for engine mode, missing/misplaced server-mode databases, schema skew, `dolt >= 2.6.0` & PATH shadowing, repo fingerprint, backup corruption, and Dolt/JSONL count & status agreement
+- `scripts/repair.sh` — unified automated repair: creates a raw snapshot backup, bootstraps/relocates missing server-mode databases, clears corrupt backup files, preflights `bd dolt pull` before applying schema migrations (`--force`), updates repo fingerprints, untracks local files, runs `bd doctor --fix --yes` + `.beads/.gitignore` `0600` chmod + `bd vc commit`, refreshes active git hooks, and exports clean JSONL
 - `scripts/repair-corrupt-backup.sh` — targeted repair for corrupt backup write-rollback loops
-- `scripts/restore-bd.sh` — utility to rebuild `bd` against `@latest` (or `--main` / `<commit>`) with `CGO_ENABLED=1` (using native ICU headers when present or `-tags gms_pure_go` fallback),
-  disk-space preflight checks, optional automated schema migration (`--migrate`), and automatic symlinking of shadowed PATH binaries across macOS and Linux
+- `scripts/restore-bd.sh` — utility to install/rebuild `bd` against `@latest` (or `--main` / `<commit>`): downloads the SHA256-verified official `CGO_ENABLED=1` GitHub Release tarball for tagged releases (falling back to `CGO_ENABLED=1` `go install` with ICU headers or `-tags gms_pure_go`), verifies `dolt >= 2.6.0` for `bd v1.4+`, runs disk-space preflight checks, supports optional `--migrate` / `--source`, and automatically symlinks shadowed PATH binaries across macOS and Linux
 - `scripts/find-dolt-server.sh` — read-only: list all `dolt sql-server` PIDs with
   their working dirs and flag the one owning the current repo's `.beads/`
 - `scripts/inspect-binary.sh` — read-only: scan PATH for installed `bd` binaries,

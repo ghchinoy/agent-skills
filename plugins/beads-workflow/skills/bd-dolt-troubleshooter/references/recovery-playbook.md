@@ -500,6 +500,57 @@ git log --oneline -n 5
 
 ---
 
+## Case K: Divergent Dolt History (`no common ancestor`)
+
+**Symptom:** `bd dolt pull` (or a pre-migration pull prompted by `bd v1.4+` smart gate `#4516`) fails with:
+```
+Error: merge origin/main: Error 1105 (HY000): no common ancestor
+Local and remote Dolt histories have diverged.
+```
+
+**Root cause:** Two clones independently ran `bd init` instead of `bd bootstrap`, creating two unrelated Dolt root commits that share the same remote (`refs/dolt/data` or GCS bucket). Because `bd dolt pull` already fetched `origin/main` into local Dolt tracking refs before failing the merge, you can inspect **both** histories read-only before deciding whether local or remote is authoritative.
+
+### 1. Compare local `main` vs fetched `origin/main` read-only via SQL
+
+Connect through the running `dolt sql-server` (avoiding exclusive file-lock collisions) and pass `DOLT_CLI_PASSWORD=""` so non-interactive shells do not hang on `Enter password:`:
+
+```bash
+PORT=$(cat .beads/dolt-server.port)
+DB=$(python3 -c "import json; print(json.load(open('.beads/metadata.json'))['dolt_database'])")
+
+DOLT_CLI_PASSWORD="" dolt --host 127.0.0.1 --port "$PORT" --user root --no-tls sql -q "
+USE $DB;
+SELECT 'LOCAL_MAIN'  AS src, COUNT(*) AS cnt, MAX(updated_at) AS max_upd FROM issues;
+SELECT 'ORIGIN_MAIN' AS src, COUNT(*) AS cnt, MAX(updated_at) AS max_upd FROM issues AS OF 'origin/main';
+SELECT 'LOCAL_SCHEMA'  AS src, MAX(version) AS max_ver FROM schema_migrations;
+SELECT 'ORIGIN_SCHEMA' AS src, MAX(version) AS max_ver FROM schema_migrations AS OF 'origin/main';
+SELECT id, title, status FROM issues AS OF 'origin/main' WHERE id NOT IN (SELECT id FROM issues);
+SELECT id, title, status FROM issues WHERE id NOT IN (SELECT id FROM issues AS OF 'origin/main');
+"
+```
+
+### 2. Choose the safe resolution based on the SQL diff
+
+- **Local `main` is a strict superset of `origin/main`** (0 rows exist only on `origin/main`, and local timestamps are strictly newer):
+  1. Snapshot `.beads/dolt` first (`cp -R .beads/dolt /tmp/bd-raw-snapshot-$(date +%s)`).
+  2. Apply any pending schema migrations locally (`bd migrate schema --force && bd migrate --force`).
+  3. Confirm with the human operator, then overwrite the stale remote history:
+     ```bash
+     bd dolt push --force
+     bd dolt pull   # should now succeed cleanly
+     ```
+  4. Re-export JSONL (`bd export -o .beads/issues.jsonl`) and tell any other clones to adopt the converged history (`rm -rf .beads/dolt && bd bootstrap`).
+- **`origin/main` is authoritative** (0 rows exist only in local `main`, or local was a stray `bd init`):
+  ```bash
+  bd dolt stop
+  cp -R .beads/dolt "/tmp/bd-raw-snapshot-$(date +%s)"
+  rm -rf .beads/dolt
+  bd bootstrap --yes
+  ```
+- **Both sides have unique issues:** Export both sides before overwriting either (`issues` + `issues AS OF 'origin/main'`), keep the richer ancestry, re-create/re-apply the missing issues, verify with `bd show`, export to `.beads/issues.jsonl`, and push.
+
+---
+
 ## Prevention checklist
 
 - [ ] `.beads/backup/` is **not** in `git ls-files`

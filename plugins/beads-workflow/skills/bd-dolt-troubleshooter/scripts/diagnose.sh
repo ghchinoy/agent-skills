@@ -124,7 +124,12 @@ else
     fi
   fi
 
-  if [ -n "$SKEW" ]; then
+  if echo "$DOCTOR_OUT $MIG_CHECK $DOLT_SHOW_ALL" | grep -qi -E "requires dolt [0-9]+\.[0-9]+|predates .*dolt"; then
+    red "    PROBLEM: External dolt version is too old for this bd release:"
+    echo "$DOCTOR_OUT $MIG_CHECK $DOLT_SHOW_ALL" | grep -i -E "requires dolt [0-9]+\.[0-9]+" | head -1 | sed 's/^/      /'
+    red "    Fix: Upgrade dolt to >= 2.6.0 (https://github.com/dolthub/dolt/releases) and restart this repo's server ('bd dolt stop && bd dolt start')."
+    ISSUES=$((ISSUES+1))
+  elif [ -n "$SKEW" ]; then
     red "    PROBLEM: schema version skew / pending migrations detected:"
     printf "      %s\n" "$SKEW"
     if echo "$SKEW" | grep -qi -E "binary knows up to|is ahead of binary"; then
@@ -135,7 +140,8 @@ else
       red "    Do NOT run 'bd migrate' on the old binary; it can't apply a schema it doesn't know."
     else
       red "    Database has pending migrations blocked by remote-sync gate (or .local_version skipped prompt)."
-      red "    Fix: bd migrate schema --force && bd migrate --force && bd vc commit -m 'chore(bd): commit config working set' && bd recompute-blocked --json && bd dolt push"
+      red "    Fix: First run 'bd dolt pull' (if 'no common ancestor', see recovery-playbook.md Case K)."
+      red "         Then, on the single designated migrator: bd migrate schema --force && bd migrate --force && bd vc commit -m 'chore(bd): commit config working set' && bd recompute-blocked --json && bd dolt push"
     fi
     ISSUES=$((ISSUES+1))
   else
@@ -145,9 +151,15 @@ else
   if echo "$DOCTOR_OUT" | grep -qi "Installed bd hooks are outdated"; then
     yellow "    WARNING: Outdated bd git hooks detected. Fix: bd hooks install --force"
   fi
+  if echo "$DOCTOR_OUT" | grep -qi "Unexpected permissions on .beads/.gitignore"; then
+    yellow "    WARNING: .beads/.gitignore permissions too open. Fix: chmod 600 .beads/.gitignore"
+  fi
   if echo "$DOCTOR_OUT" | grep -qi "Dolt Remote vs Git Origin"; then
     yellow "    WARNING: Dolt remote matches git origin URL (Dolt Remote vs Git Origin)."
-    yellow "    Fix: Check GCS federation first (Golden Rule 12); if local-only, run 'bd dolt remote remove origin'."
+    yellow "    Fix: Check GCS federation and 'git ls-remote origin refs/dolt/*' first (Golden Rule 12)."
+    yellow "         - Intentional GitHub refs/dolt/data sync: keep origin and document hygiene in AGENTS.md (warning is expected)."
+    yellow "         - GCS federation: point origin & sync.remote to gs://<bucket>/<project-id>."
+    yellow "         - Strictly local-only + git JSONL: run 'bd dolt remote remove origin'."
   fi
 fi
 
@@ -184,6 +196,49 @@ elif [ "$BIN_COUNT" -gt 1 ]; then
   green "    Multiple PATH entries found for bd, but all resolve via symlink to the same binary ($ACTIVE_BIN). Good."
 else
   green "    Single bd binary found in PATH ($ACTIVE_BIN). Good."
+fi
+
+# Check external dolt binary version & PATH shadowing (bd v1.4+ requires dolt >= 2.6.0 in server mode)
+if command -v dolt >/dev/null 2>&1; then
+  DOLT_ACTIVE=$(which dolt 2>/dev/null || true)
+  DOLT_VER=$(dolt version 2>/dev/null | sed -n 's/.*dolt version \([0-9][0-9.]*\).*/\1/p' | head -1 || true)
+  BD_VER=$(bd --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -1 || true)
+  DOLT_BINS=$(which -a dolt 2>/dev/null | sort -u || true)
+  UNIQUE_DOLT_BINS=""
+  for dbin in $DOLT_BINS; do
+    rdbin=$(realpath "$dbin" 2>/dev/null || echo "$dbin")
+    case " $UNIQUE_DOLT_BINS " in
+      *" $rdbin "*) ;;
+      *) UNIQUE_DOLT_BINS="$UNIQUE_DOLT_BINS $rdbin" ;;
+    esac
+  done
+  DOLT_REAL_COUNT=0
+  for r in $UNIQUE_DOLT_BINS; do [ -n "$r" ] && DOLT_REAL_COUNT=$((DOLT_REAL_COUNT+1)); done
+  if [ "$DOLT_REAL_COUNT" -gt 1 ]; then
+    yellow "    WARNING: Multiple distinct 'dolt' binaries found in PATH ($DOLT_REAL_COUNT distinct; active: $DOLT_ACTIVE @ ${DOLT_VER:-unknown}):"
+    for dbin in $DOLT_BINS; do
+      if [ "$dbin" = "$DOLT_ACTIVE" ]; then
+        echo "      * $dbin (ACTIVE)"
+      else
+        echo "        $dbin (shadowed)"
+      fi
+    done
+  else
+    green "    Single dolt binary found in PATH ($DOLT_ACTIVE @ ${DOLT_VER:-unknown}). Good."
+  fi
+  if [ -n "$BD_VER" ] && [ -n "$DOLT_VER" ]; then
+    BD_MAJ=$(echo "$BD_VER" | cut -d. -f1)
+    BD_MIN=$(echo "$BD_VER" | cut -d. -f2)
+    DOLT_MAJ=$(echo "$DOLT_VER" | cut -d. -f1)
+    DOLT_MIN=$(echo "$DOLT_VER" | cut -d. -f2)
+    if [ "${BD_MAJ:-0}" -gt 1 ] || { [ "${BD_MAJ:-0}" -eq 1 ] && [ "${BD_MIN:-0}" -ge 4 ]; }; then
+      if [ "${DOLT_MAJ:-0}" -lt 2 ] || { [ "${DOLT_MAJ:-0}" -eq 2 ] && [ "${DOLT_MIN:-0}" -lt 6 ]; }; then
+        red "    PROBLEM: dolt $DOLT_VER is older than 2.6.0 (required by bd $BD_VER outside embedded mode)."
+        red "    Fix: Upgrade dolt to >= 2.6.0, then restart this repo's server ('bd dolt stop && bd dolt start')."
+        ISSUES=$((ISSUES+1))
+      fi
+    fi
+  fi
 fi
 
 info "1. Dolt server status"
@@ -230,6 +285,25 @@ info "3. PRIMARY: Dolt vs JSONL agreement (the real symptom)"
 if [ "${SKIP_DB_CALLS:-0}" -eq 1 ]; then
   yellow "    Skipped (resolve cross-era workspace or lock contention in check 0 first)."
 elif command -v python3 >/dev/null 2>&1 && [ -f .beads/issues.jsonl ]; then
+  # First compare total counts so extra/missing issues are caught deterministically
+  JSONL_COUNT=$(python3 -c "print(sum(1 for l in open('.beads/issues.jsonl') if l.strip()))" 2>/dev/null || echo "?")
+  DOLT_LIST_RAW=$(bd list --all --json 2>&1 || true)
+  DOLT_COUNT=$(echo "$DOLT_LIST_RAW" | python3 -c "
+import json, sys
+raw = sys.stdin.read()
+start = raw.find('[')
+if start == -1:
+    raise SystemExit(1)
+print(len(json.loads(raw[start:], strict=False)))
+" 2>/dev/null || echo "?")
+  if [ "$DOLT_COUNT" != "?" ] && [ "$JSONL_COUNT" != "?" ]; then
+    if [ "$DOLT_COUNT" = "$JSONL_COUNT" ]; then
+      green "    Total issue count: dolt=$DOLT_COUNT jsonl=$JSONL_COUNT OK"
+    else
+      red "    Total issue count MISMATCH: dolt=$DOLT_COUNT jsonl=$JSONL_COUNT (run 'bd export -o .beads/issues.jsonl' if Dolt is authoritative)"
+      ISSUES=$((ISSUES+1))
+    fi
+  fi
   SAMPLE=$(python3 -c "
 import json
 ids=[json.loads(l, strict=False)['id'] for l in open('.beads/issues.jsonl') if l.strip()]

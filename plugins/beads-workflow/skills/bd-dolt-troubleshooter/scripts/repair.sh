@@ -33,6 +33,12 @@ if echo "$CROSS_ERA_CHECK" | grep -qi -E "legacy Dolt server workspace|cross-era
   red "Follow references/recovery-playbook.md Case J (inspect raw Dolt count vs issues.jsonl, snapshot, re-init, bd import)."
   exit 2
 fi
+if echo "$CROSS_ERA_CHECK" | grep -qi -E "requires dolt [0-9]+\.[0-9]+"; then
+  red "External dolt server is too old for this bd version:"
+  printf "%s\n" "$CROSS_ERA_CHECK" | sed 's/^/  /'
+  red "Upgrade dolt to >= 2.6.0, restart this repo's server ('bd dolt stop && bd dolt start'), then re-run repair.sh."
+  exit 2
+fi
 
 TS=$(date +%s)
 BACKUP_SNAPSHOT="/tmp/bd-raw-snapshot-$TS"
@@ -119,7 +125,27 @@ fi
 info "3. Checking and applying pending schema migrations"
 MIG_CHECK=$(bd migrate --inspect 2>&1 || true)
 DOCTOR_CHECK=$(bd doctor 2>&1 || true)
+if echo "$MIG_CHECK $DOCTOR_CHECK" | grep -qi -E "requires dolt [0-9]+\.[0-9]+"; then
+  red "    External dolt server is too old for this bd version. Upgrade dolt to >= 2.6.0 and restart the server before migrating."
+  exit 2
+fi
 if echo "$MIG_CHECK $DOCTOR_CHECK" | grep -qi -E "refusing to auto-apply|pending schema migration|schema version mismatch|Database: version .* \(CLI:"; then
+  REMOTE_LIST=$(bd dolt remote list 2>/dev/null || true)
+  if [ -n "$REMOTE_LIST" ]; then
+    yellow "    Remote detected; running preflight 'bd dolt pull' before schema migration (#4516)..."
+    PULL_RC=0
+    PULL_OUT=$(bd dolt pull 2>&1) || PULL_RC=$?
+    if echo "$PULL_OUT" | grep -qi "no common ancestor"; then
+      red "    ABORT: Local and remote Dolt histories have diverged ('no common ancestor')."
+      red "    Do NOT force-migrate blindly. Compare local main vs origin/main via read-only SQL first:"
+      red "    See references/recovery-playbook.md Case K."
+      echo "Raw snapshot saved at: $BACKUP_SNAPSHOT"
+      exit 3
+    elif [ "$PULL_RC" -ne 0 ]; then
+      yellow "    [WARN] Preflight 'bd dolt pull' returned exit $PULL_RC (continuing cautiously — verify remote state after repair):"
+      printf '%s\n' "$PULL_OUT" | sed 's/^/    /'
+    fi
+  fi
   yellow "    Pending schema migrations detected. Applying schema + metadata migrations with --force..."
   bd migrate schema --force 2>&1 | sed 's/^/    /' || true
   bd migrate --force 2>&1 | sed 's/^/    /' || true
@@ -150,6 +176,7 @@ done
 
 info "6. Running bd doctor --fix, committing metadata changes, and refreshing hooks"
 bd doctor --fix --yes 2>&1 | sed 's/^/    /' || true
+[ -f .beads/.gitignore ] && chmod 600 .beads/.gitignore 2>/dev/null || true
 bd vc commit -m "chore(bd): commit doctor metadata fixes" >/dev/null 2>&1 || true
 if [ -f .git/hooks/pre-commit ] && [ ! -f .git/hooks/pre-commit.disabled ]; then
   bd hooks install --force >/dev/null 2>&1 || true
