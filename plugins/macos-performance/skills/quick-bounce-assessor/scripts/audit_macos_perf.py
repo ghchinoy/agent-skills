@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 TOOL_NAME = "audit_macos_perf"
-TOOL_VERSION = "2.1.0"
+TOOL_VERSION = "2.2.0"
 
 IGNORE_DIRS = {
     ".git",
@@ -287,6 +287,63 @@ def check_concurrency_posture(root: Path, findings: list[Finding]) -> None:
         )
 
 
+def find_action_closure_ranges(body: str) -> list[tuple[int, int]]:
+    """Locate SwiftUI event/action closure brace ranges inside a view body.
+
+    Reads of @Observable properties inside tap/submit/lifecycle closures execute on
+    user interaction rather than during SwiftUI body evaluation and should not be
+    flagged by OBS-01, while reads inside `label: { ... }` view builders are kept.
+    """
+    ranges: list[tuple[int, int]] = []
+
+    # 1. Event-handler & imperative task closures
+    for _, open_i, close_i in find_call_blocks(
+        body,
+        r"(?:\.(?:onTapGesture|onSubmit|onAppear|onDisappear|onChange|onHover|onDelete|onMove)\b|\bTask(?:\.detached)?\b)",
+    ):
+        ranges.append((open_i, close_i))
+
+    # 2. Explicit `action: { ... }` parameters
+    for m in re.finditer(r"\baction\s*:\s*\{", body):
+        open_i = m.end() - 1
+        close_i = find_matching_brace(body, open_i)
+        if close_i != -1:
+            ranges.append((open_i, close_i))
+
+    # 3. Button(...) { <action> } or Button { <action> } label: { <view> }
+    for m in re.finditer(r"\bButton\b", body):
+        pos = m.end()
+        while pos < len(body) and body[pos] in " \t\r\n":
+            pos += 1
+        has_args = False
+        if pos < len(body) and body[pos] == "(":
+            has_args = True
+            pdepth = 0
+            arg_start = pos
+            while pos < len(body):
+                if body[pos] == "(":
+                    pdepth += 1
+                elif body[pos] == ")":
+                    pdepth -= 1
+                    if pdepth == 0:
+                        pos += 1
+                        break
+                pos += 1
+            # If Button(action: ...) already had an explicit action: arg, trailing `{ ... }` is the label!
+            if re.search(r"\baction\s*:", body[arg_start:pos]):
+                continue
+            while pos < len(body) and body[pos] in " \t\r\n":
+                pos += 1
+        if pos < len(body) and body[pos] == "{":
+            close_i = find_matching_brace(body, pos)
+            if close_i != -1:
+                after = body[close_i + 1 : close_i + 40].lstrip()
+                if has_args or after.startswith("label:"):
+                    ranges.append((pos, close_i))
+
+    return ranges
+
+
 def scan_swift_file(path: Path, rel_path: str, findings: list[Finding]) -> None:
     try:
         raw = path.read_text(encoding="utf-8", errors="replace")
@@ -530,8 +587,9 @@ def scan_swift_file(path: Path, rel_path: str, findings: list[Finding]) -> None:
     if is_view_file:
         for _, open_i, close_i in find_call_blocks(code, r"\bForEach\b"):
             body = code[open_i:close_i]
+            action_ranges = find_action_closure_ranges(body)
             # Flag reads like `store.selectedIncidentID` / `viewModel.activeID` / `manager.selectedID` inside ForEach
-            # while ignoring mutations inside closures (e.g., `store.selectedID = item.id`).
+            # view builders while ignoring mutations and imperative Button/tap action closures.
             for m in re.finditer(
                 r"\b(?:store|viewModel|manager|model|session)\.(?:selected|active|focused|current)[A-Za-z0-9_]*\b(?!\s*=[^=])",
                 body,
@@ -539,6 +597,9 @@ def scan_swift_file(path: Path, rel_path: str, findings: list[Finding]) -> None:
                 # Skip if on the LHS of an assignment (`==` is a read and SHOULD be flagged!)
                 after = body[m.end() : m.end() + 4].lstrip()
                 if after.startswith("=") and not after.startswith("=="):
+                    continue
+                # Skip reads inside Button/tap/event action closures (executed on click, not during body eval)
+                if any(a_open < m.start() < a_close for a_open, a_close in action_ranges):
                     continue
                 findings.append(
                     Finding(

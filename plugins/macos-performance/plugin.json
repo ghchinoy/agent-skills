@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "macos-performance",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "macOS and SwiftUI application performance assessment: launch-time (\"quick bounce\") first-frame readiness, main-actor I/O and blocking IPC, Swift 6 / 6.2+ concurrency posture, steady-state render budgets, headless xctrace profiling, and XCTMetric launch oracles.",
   "author": {
     "name": "ghchinoy",

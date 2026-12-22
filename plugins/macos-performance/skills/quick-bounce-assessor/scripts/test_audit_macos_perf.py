@@ -234,6 +234,69 @@ struct ListView: View {
         for expected in ("OBS-01", "OBS-02", "CNC-02"):
             self.assertIn(expected, rules, f"Expected {expected} in {rules}")
 
+    def test_v22_obs01_ignores_button_tap_action_closures_but_flags_view_body(self) -> None:
+        clean_action = self._audit(
+            {
+                "Package.swift": "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"Demo\")\n",
+                "Sources/ActionOnlyView.swift": """
+import SwiftUI
+
+struct ActionOnlyView: View {
+    let viewModel: AnyObject
+    let items: [String]
+    var body: some View {
+        ForEach(items, id: \\.self) { item in
+            Button {
+                if viewModel.focusedItemID == item {
+                    viewModel.focusedItemID = nil
+                } else {
+                    viewModel.focusedItemID = item
+                }
+            } label: {
+                Text(item)
+            }
+            Button("Toggle") {
+                if viewModel.selectedID == item {
+                    viewModel.selectedID = nil
+                }
+            }
+            Text(item).onTapGesture {
+                if viewModel.activeKey == item {
+                    viewModel.activeKey = ""
+                }
+            }
+        }
+    }
+}
+""",
+            }
+        )
+        self.assertNotIn("OBS-01", {f.rule for f in clean_action})
+
+        body_read = self._audit(
+            {
+                "Package.swift": "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"Demo\")\n",
+                "Sources/LabelReadView.swift": """
+import SwiftUI
+
+struct LabelReadView: View {
+    let viewModel: AnyObject
+    let items: [String]
+    var body: some View {
+        ForEach(items, id: \\.self) { item in
+            Button {
+                viewModel.focusedItemID = item
+            } label: {
+                Text(viewModel.focusedItemID == item ? "Focused" : item)
+            }
+        }
+    }
+}
+""",
+            }
+        )
+        self.assertIn("OBS-01", {f.rule for f in body_read})
+
 
 if __name__ == "__main__":
     unittest.main()
