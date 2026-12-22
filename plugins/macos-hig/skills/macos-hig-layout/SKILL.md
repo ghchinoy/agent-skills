@@ -4,7 +4,7 @@ description: "Guidelines and assistance for creating macOS applications complian
 license: Apache-2.0
 metadata:
   author: ghchinoy
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # macOS HIG: Layout, Scenes & Window Management
@@ -52,9 +52,10 @@ Avoid reinventing desktop chrome or importing iOS navigation habits into macOS:
 
 ---
 
-## 4. Window Sizing, Tiling & Full-Screen
-- Always define realistic `.frame(minWidth: ..., minHeight: ...)` bounds on primary content so users cannot collapse layouts into clipped text or overlapping controls, while avoiding unnecessary `maxWidth`/`maxHeight` caps on workspace windows.
-- Set a comfortable `.defaultSize(width:height:)` and `.windowResizability(.contentMinSize)` (or `.contentSize` strictly for compact fixed-content utility/settings windows).
+## 4. Window Sizing, Tiling, SwiftPM Activation & Full-Screen
+- **Three-part sizing contract:** Always pair `.frame(minWidth: ..., minHeight: ...)` on primary content with `.windowResizability(.contentMinSize)` and a comfortable `.defaultSize(width:height:)` on the scene (reserve `.contentSize` strictly for compact fixed-content utility/settings windows). Keep primary `minWidth <= 800pt` (ideally `680–760pt`) so users can tile the app cleanly in macOS half-screen Window Tiling on 13–16" MacBook and 1080p displays.
+- **Standalone SwiftPM Executable Activation (Critical):** When shipping a macOS SwiftUI app as a standalone SwiftPM executable target (especially when combining `WindowGroup` + `UtilityWindow`), wire `@NSApplicationDelegateAdaptor` calling `NSApp.setActivationPolicy(.regular)` and `NSApp.activate()` inside `applicationDidFinishLaunching`. Without explicit regular activation, standalone SwiftPM binaries can launch with zero visible foreground windows despite compiling cleanly.
+- **`UtilityWindow` Menu Hygiene:** `UtilityWindow` automatically adds its own show/hide item to the **View** menu; attach `.commandsRemoved()` to `UtilityWindow` whenever you expose a custom toggle command/shortcut in `.commands` to avoid duplicate menu items.
 - Verify that every primary window works cleanly in macOS Window Tiling (left/right halves, quarters) and native Full-Screen mode without clipping toolbars or losing safe-area breathing room.
 
 ---

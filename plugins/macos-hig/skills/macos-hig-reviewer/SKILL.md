@@ -4,7 +4,7 @@ description: "A comprehensive macOS Human Interface Guidelines code, bundle, and
 license: Apache-2.0
 metadata:
   author: ghchinoy
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # macOS HIG: Compliance Reviewer
@@ -15,6 +15,7 @@ Orchestrate an end-to-end Apple macOS Human Interface Guidelines audit across **
 
 - `references/HIG_RULE_CATALOG.md` — Complete rule catalog (`GLS-*`, `SCN-*`, `MEN-*`, `WIN-*`, `A11Y-*`, `CLR-*`, `TYP-*`, `INP-*`, `BND-*`, `LIVE-*`) with severity definitions and remediations.
 - `scripts/audit_macos_hig.py` — Tier 1 zero-dependency Python 3 Swift lexical scanner + compiled `.app` bundle `Info.plist`/assets/`*.lproj` auditor (supports `text`, `json`, and `sarif` output); verified by `scripts/test_audit_macos_hig.py`.
+- `scripts/check_contrast.py` — Tier 1 zero-dependency offline WCAG 2.1 & Apple HIG color contrast calculator (supports `#RGB`/`#RRGGBB`/`#RRGGBBAA`/`rgb()`/`rgba()` and opaque `--backdrop` alpha compositing against Apple's `4.5:1` / `3.0:1` / `7.0:1` thresholds).
 - `scripts/hig-inspect.swift` — Tier 2 native Swift live-app inspector (`AppKit` + `ApplicationServices` `AXUIElement` + `CGWindowListCopyWindowInfo` + `/usr/sbin/screencapture`) for auditing running macOS windows, live Menu Bars, VoiceOver labels, target sizes, control overlaps, and capturing window screenshots for multimodal visual review.
 - `assets/swiftlint.yml` — Tier 3 low-noise macOS HIG SwiftLint configuration.
 - `assets/HIGOracleUITests.swift` — Tier 3 drop-in macOS 14+ `XCTestCase` oracle running Apple's native `XCUIApplication.performAccessibilityAudit(for: .all)`, Menu Bar checks, `⌘,` Settings, and Full Keyboard Access traversal.
@@ -32,6 +33,7 @@ Run the deterministic Python validator against the Swift project root (and optio
 ./scripts/audit_macos_hig.py /path/to/MacApp
 ./scripts/audit_macos_hig.py /path/to/MacApp --bundle /path/to/Build/MacApp.app --format json
 ./scripts/audit_macos_hig.py /path/to/MacApp --format sarif --fail-on fail
+./scripts/check_contrast.py --fg "#9A9A9A" --bg "#DCDCDC" --size 11
 ```
 
 If `swiftlint` is installed (`brew install swiftlint`), optionally run it with the bundled configuration:
@@ -68,7 +70,7 @@ Confirm the behavioral dimensions no static rule can prove alone:
 
 ## Report Format
 
-Produce a structured report grouped by severity with exact `file:line` or live `Window(...)` evidence and concrete fixes:
+Produce a structured report grouped by severity with exact `file:line` or live `Window(...)` evidence, concrete fixes, an explicit **Basis** tag (`Deterministic / Verified` for tool-verified contrast/bundle/AX/XCTest checks, `Heuristic` for static scanner leads confirmed in source, or `Judgment Call` for semantic design critique), and a closing **`Not Checked`** section listing what could not be verified (e.g., Dark Mode rendering, live VoiceOver traversal, or compiled `.app` bundle if absent):
 
 | Severity | Meaning |
 | :--- | :--- |

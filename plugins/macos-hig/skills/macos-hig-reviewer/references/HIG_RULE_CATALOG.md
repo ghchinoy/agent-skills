@@ -12,14 +12,15 @@ Structured rule reference used by `scripts/audit_macos_hig.py` (Tier 1 static + 
 | `SCN-01` | **FAIL** | App Anatomy | Unguarded iOS-only APIs (`import UIKit`, `.navigationBarTitleDisplayMode`, `.navigationBarTitle`, `.navigationBarItems`, `.tabViewStyle(.page)`, `UIScreen.main`, `UIApplication.shared`) outside `#if os(iOS)` / `#if !os(macOS)`. |
 | `SCN-02` | **WARN** | App Anatomy | Deprecated `NavigationView` — migrate to `NavigationSplitView` or `NavigationStack`. |
 | `SCN-03` | **WARN** | App Anatomy | Project uses `@AppStorage` without declaring a standard macOS `Settings { ... }` scene (`⌘,`). |
+| `SCN-04` | **WARN** | App Anatomy | Standalone SwiftPM macOS App combines `WindowGroup` + `UtilityWindow` without `@NSApplicationDelegateAdaptor` calling `NSApp.setActivationPolicy(.regular)` + `NSApp.activate()`. |
 | `MEN-01` | **FAIL** | Menu Bar | SwiftUI `@main ... App` defines no `.commands`, `CommandGroup`, `CommandMenu`, `SidebarCommands`, `ToolbarCommands`, `InspectorCommands`, and has no AppKit `NSMenu`/`MainMenu.xib`/`Main.storyboard`. |
 | `MEN-02` | **WARN** | Menu Bar | Legacy `"Preferences"` copy in UI controls/menus instead of macOS 13+ `"Settings"`. |
 | `WIN-01` | **WARN** | Windowing | Primary `WindowGroup` combines fixed `.frame(width:height:)` with `.fixedSize()`, preventing user resizing. |
 | `A11Y-01` | **FAIL** | Accessibility | Icon-only `Button` (`Image(systemName:)` without `Text`/`Label`) missing `.accessibilityLabel(...)`. |
 | `A11Y-02` | **WARN** | Accessibility / Input | `.onTapGesture` without `.accessibilityAddTraits(.isButton)` (prefer `Button`), or `NSCursor.*.push()` inside `.onHover` (stuck-cursor hazard). |
 | `A11Y-03` | **WARN** | Motion | Project uses `withAnimation` / `.animation(` without referencing `accessibilityReduceMotion`. |
-| `CLR-01` | **WARN** | Color / Dark Mode | Hardcoded `Color.white`, `Color.black`, `Color(red:)`, or `NSColor(srgbRed:)` instead of semantic system colors. |
-| `TYP-01` | **WARN** | Typography | Fixed `.font(.system(size: ...))` bypassing semantic text styles (`.body`, `.headline`, etc.). |
+| `CLR-01` | **WARN** | Color / Dark Mode | Hardcoded `Color.white`, `Color.black`, `.foregroundStyle(.white/.black)`, `Color(red:)`, or `NSColor(srgbRed:)` instead of semantic system colors. Verify suspicious pairs deterministically with `scripts/check_contrast.py`. |
+| `TYP-01` | **WARN** | Typography | Fixed `.font(.system(size: ...))` or `NSFont.systemFont(ofSize:)` / `NSFont.monospacedSystemFont(ofSize:)` bypassing semantic text styles (`.body`, `.headline`, etc.). |
 | `INP-01` | **WARN** | Modern APIs | Deprecated `.cornerRadius(...)` — migrate to `.clipShape(.rect(cornerRadius:))` or `RoundedRectangle(style: .continuous)`. |
 | `BND-01` | **FAIL** | `.app` Bundle | Missing/invalid `Contents/Info.plist` or missing core identity keys (`CFBundleIdentifier`, `CFBundleName`/`CFBundleDisplayName`, `CFBundleShortVersionString`). |
 | `BND-02` | **WARN** | `.app` Bundle | Missing recommended macOS metadata (`LSApplicationCategoryType`, `NSHumanReadableCopyright`, `LSMinimumSystemVersion`, `NSPrincipalClass`). |

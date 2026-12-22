@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 TOOL_NAME = "audit_macos_hig"
-TOOL_VERSION = "2.0.0"
+TOOL_VERSION = "2.1.0"
 
 IGNORE_DIRS = {
     ".git",
@@ -45,6 +45,7 @@ RULE_DOCS: dict[str, tuple[str, str]] = {
     "SCN-01": ("FAIL", "iOS-only UIKit or navigation APIs found in macOS target code."),
     "SCN-02": ("WARN", "Deprecated NavigationView used; prefer NavigationSplitView or NavigationStack on macOS."),
     "SCN-03": ("WARN", "@AppStorage user preferences declared without a standard Settings { ... } scene."),
+    "SCN-04": ("WARN", "Standalone SwiftPM macOS App with UtilityWindow lacks NSApplicationDelegateAdaptor activation (setActivationPolicy(.regular) + activate())."),
     "MEN-01": ("FAIL", "macOS App lacks Menu Bar command definitions (.commands, CommandGroup, CommandMenu, or AppKit NSMenu/MainMenu)."),
     "MEN-02": ("WARN", "Legacy 'Preferences' UI copy used instead of macOS 'Settings' terminology."),
     "WIN-01": ("WARN", "Primary WindowGroup appears non-resizable or artificially fixed-size."),
@@ -358,6 +359,12 @@ def scan_swift_file(
         project_signals.setdefault("animation_loc", (rel_path, line_at(code_only, m.start())))
     if "accessibilityReduceMotion" in code_only:
         project_signals["has_reduce_motion"] = True
+    if re.search(r"\bUtilityWindow\s*\(", code_only):
+        m = re.search(r"\bUtilityWindow\s*\(", code_only)
+        project_signals["has_utility_window"] = True
+        project_signals.setdefault("utility_window_loc", (rel_path, line_at(code_only, m.start())))
+    if re.search(r"\bsetActivationPolicy\s*\(\s*\.regular\s*\)|@NSApplicationDelegateAdaptor\b", code_only):
+        project_signals["has_app_delegate_activation"] = True
 
     # --- GLS-01: .glassEffect inside content-layer containers ----------------
     content_blocks = find_call_blocks(code_only, r"\b(?:List|ScrollView|Table|ForEach)\b")
@@ -598,7 +605,7 @@ def scan_swift_file(
 
     # --- CLR-01: Hardcoded structural color literals -------------------------
     for m in re.finditer(
-        r"\b(?:Color\.(?:white|black)\b|Color\s*\(\s*(?:red|srgbRed)\s*:|NSColor\s*\(\s*(?:srgbRed|calibratedRed|deviceRed)\s*:)",
+        r"(?:\b(?:Color\.(?:white|black)\b|Color\s*\(\s*(?:red|srgbRed)\s*:|NSColor\s*\(\s*(?:srgbRed|calibratedRed|deviceRed)\s*:)|\.(?:foregroundStyle|foregroundColor|background)\s*\(\s*\.(?:white|black)\b)",
         code_only,
     ):
         findings.append(
@@ -612,16 +619,19 @@ def scan_swift_file(
             )
         )
 
-    # --- TYP-01: Fixed .font(.system(size: ...)) -----------------------------
-    for m in re.finditer(r"\.font\s*\(\s*\.system\s*\(\s*size\s*:", code_only):
+    # --- TYP-01: Fixed .font(.system(size: ...)) or NSFont.systemFont(ofSize:) ---
+    for m in re.finditer(
+        r"(?:\.font\s*\(\s*\.system\s*\(\s*size\s*:|\bNSFont\.(?:monospacedSystemFont|systemFont)\s*\(\s*ofSize\s*:)",
+        code_only,
+    ):
         findings.append(
             Finding(
                 rule="TYP-01",
                 severity="WARN",
                 file=rel_path,
                 line=line_at(code_only, m.start()),
-                message="Fixed `.font(.system(size: ...))` bypasses semantic macOS text styles and text-size scaling.",
-                remediation="Use semantic text styles (.largeTitle, .title, .headline, .body, .callout, .footnote, .caption) where possible.",
+                message=f"Fixed font size `{m.group(0).strip()}` bypasses semantic macOS text styles and text-size scaling.",
+                remediation="Use semantic text styles (.largeTitle, .title, .headline, .body, .callout, .footnote, .caption) or @ScaledMetric where possible.",
             )
         )
 
@@ -873,6 +883,8 @@ def run_audit(
                 "has_settings_scene": False,
                 "has_animation": False,
                 "has_reduce_motion": False,
+                "has_utility_window": False,
+                "has_app_delegate_activation": False,
             }
             base = target if target.is_dir() else target.parent
             for sf in swift_files:
@@ -919,6 +931,25 @@ def run_audit(
                         line=an_line,
                         message="Animations detected without any `accessibilityReduceMotion` check in the project.",
                         remediation="Read `@Environment(\\.accessibilityReduceMotion)` and simplify or disable non-essential motion when Reduce Motion is enabled.",
+                    )
+                )
+
+            has_package_swift = (base / "Package.swift").is_file()
+            if (
+                has_package_swift
+                and project_signals["has_swiftui_app"]
+                and project_signals["has_utility_window"]
+                and not project_signals["has_app_delegate_activation"]
+            ):
+                uw_file, uw_line = project_signals.get("utility_window_loc", (str(target), 1))
+                findings.append(
+                    Finding(
+                        rule="SCN-04",
+                        severity="WARN",
+                        file=uw_file,
+                        line=uw_line,
+                        message="SwiftPM macOS App combines WindowGroup + UtilityWindow without NSApplicationDelegateAdaptor (`setActivationPolicy(.regular)` + `NSApp.activate()`).",
+                        remediation="Add `@NSApplicationDelegateAdaptor` calling `NSApp.setActivationPolicy(.regular)` and `NSApp.activate()` in `applicationDidFinishLaunching` so the primary window reliably opens foregrounded.",
                     )
                 )
 

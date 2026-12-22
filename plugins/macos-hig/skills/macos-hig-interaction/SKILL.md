@@ -4,7 +4,7 @@ description: "Guidelines and assistance for creating macOS applications complian
 license: Apache-2.0
 metadata:
   author: ghchinoy
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # macOS HIG: Interaction, Inputs & System Features
@@ -32,8 +32,10 @@ Design and implement native macOS interaction models — keyboard-first workflow
 
 ### The Menu Bar (Mandatory Command Completeness)
 - **Every major action and every toolbar button must appear in the Menu Bar**, since users can customize or hide toolbars or navigate via Help menu search.
+- **Disable rather than hide unavailable commands:** Keep both halves of toggle/lifecycle commands visible (e.g., `Load` / `Unload`) and apply `.disabled(...)` to the inapplicable item rather than conditionally removing it with `if`.
 - Preserve standard top-level menus (**App**, **File**, **Edit**, **View**, **Window**, **Help**) and use system command groups (`SidebarCommands`, `ToolbarCommands`, `InspectorCommands`, `TextEditingCommands`, `FindCommands`).
-- Use **`Settings...` (`⌘,`)** — never legacy *"Preferences..."* — wired through the SwiftUI `Settings` scene.
+- Use **`Settings...` (`⌘,`)** — never legacy *"Preferences..."* — wired through the SwiftUI `Settings` scene, and persist the active `Settings` `TabView` pane across launches via `@AppStorage`.
+- **Alert & Modality Safety:** Keep alerts to `<= 3` buttons, title the cancel action `"Cancel"`, and **never** assign `.keyboardShortcut(.defaultAction)` to a `role: .destructive` button.
 - Route commands to the active window via `@FocusedValue` / `@FocusedBinding` instead of global singletons so multi-window apps behave predictably.
 
 ### Dock Menus, Menu Bar Extras & Control Center

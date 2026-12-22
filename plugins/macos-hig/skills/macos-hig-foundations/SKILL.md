@@ -4,7 +4,7 @@ description: "Visual and accessibility foundations for macOS applications follow
 license: Apache-2.0
 metadata:
   author: ghchinoy
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # macOS HIG: Visual & Accessibility Foundations
@@ -29,7 +29,9 @@ Apple's unified design language separates every macOS interface into two distinc
 - **Never apply `.glassEffect()` to the content layer** (rows in a `List`, `Table`, `ScrollView`, cards inside primary content). Reserve standard materials (`.regularMaterial`, `.thinMaterial`, `NSVisualEffectView.Material`) or semantic system backgrounds for content structure.
 - **Never stack glass on glass** (e.g., a `.glassEffect()` button inside a `.glassEffect()` card inside a translucent panel). Glass cannot cleanly sample other glass and degrades legibility.
 - **Group sibling glass controls in `GlassEffectContainer`:** When placing multiple custom glass buttons or badges adjacent to each other (or morphing between shapes with `.glassEffectID(_:in:)`), wrap them in a `GlassEffectContainer` so the system blends and optimizes them together.
+- **Exercise restraint in narrow detail panes:** Never float a custom `.glassEffect()` / `GlassEffectContainer` action bar at the bottom of a narrow detail column where labels clip (`Un…`, `Co…`) or occlude scrolling text — prefer native inline header controls or toolbar items.
 - **Let native containers adopt Liquid Glass automatically:** Avoid overriding default backgrounds on `NavigationSplitView`, sidebars, and `.toolbar` with opaque colors or custom borders — overrides break automatic translucency and scroll edge effects.
+- **Protect pills, badges, and macOS 26 toolbar text readouts from crushing:** Apply `.fixedSize(horizontal: true, vertical: false)` to compact status badges (e.g., `Error`, `Pinned`) and passive toolbar readouts (e.g., `Session 00:03`) so narrow columns or Liquid Glass toolbar pills never wrap single letters vertically or collapse text into a sliver.
 - **Use scroll edge & extension modifiers deliberately:** Use `.backgroundExtensionEffect()` to let hero/canvas backgrounds extend seamlessly under floating sidebars, and `.scrollEdgeEffectStyle(_:for:)` when scrolling content needs soft/hard transition boundaries beneath chrome.
 
 ---
@@ -42,6 +44,7 @@ Apple's unified design language separates every macOS interface into two distinc
   - Surfaces & separators: `Color(nsColor: .windowBackgroundColor)`, `Color(nsColor: .controlBackgroundColor)`, `Color(nsColor: .underPageBackgroundColor)`, `Color(nsColor: .separatorColor)`
   - Accent & selection: `.accentColor` / `.tint(...)` so the app respects the user's macOS System Settings Accent Color (including Graphite/Multicolor) and Highlight Color.
 - **Dark Mode is layered depth, not naive inversion:** Rely on system vibrancy and elevation rather than pure `#000000` backgrounds and `#FFFFFF` text.
+- **Dim custom badges when the window is inactive:** Read `@Environment(\.controlActiveState)` and mute custom colored status pills/badges toward secondary monochrome when `.inactive` so background windows visually recede alongside native macOS chrome.
 - **Never communicate state with color alone:** Pair status colors with icons, badges, or text labels to honor **Differentiate Without Color** (`accessibilityDifferentiateWithoutColor`).
 
 ### Typography & SF Symbols

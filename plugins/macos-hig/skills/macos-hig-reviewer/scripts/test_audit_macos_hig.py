@@ -250,6 +250,72 @@ struct MissingMenuApp: App {
             self.assertEqual(sarif["version"], "2.1.0")
             self.assertEqual(sarif["runs"][0]["results"][0]["ruleId"], "SCN-01")
 
+    def test_v21_shorthand_color_nsfont_scn04_and_contrast_cli(self) -> None:
+        findings = self._audit_source(
+            {
+                "Package.swift": "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"Demo\")\n",
+                "Sources/DemoApp.swift": """
+import AppKit
+import SwiftUI
+
+@main
+struct DemoApp: App {
+    var body: some Scene {
+        WindowGroup("Demo") {
+            Text("Hi")
+                .foregroundStyle(.white)
+                .font(Font(NSFont.systemFont(ofSize: 13)))
+        }
+        .commands { SidebarCommands() }
+
+        UtilityWindow("Metrics", id: "metrics") {
+            Text("Stats")
+        }
+    }
+}
+""",
+            }
+        )
+        rules = {f.rule for f in findings}
+        for expected in ("CLR-01", "TYP-01", "SCN-04"):
+            self.assertIn(expected, rules, f"Expected {expected} in {rules}")
+
+        # Verify offline check_contrast.py calculator
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_DIR / "check_contrast.py"),
+                "--fg", "#9A9A9A",
+                "--bg", "#DCDCDC",
+                "--size", "11",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        res = json.loads(proc.stdout)
+        self.assertEqual(res["ratio"], 2.05)
+        self.assertFalse(res["hig"]["pass"])
+
+        # Translucent background with opaque backdrop compositing
+        proc_alpha = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_DIR / "check_contrast.py"),
+                "--fg", "#FFFFFF",
+                "--bg", "rgba(40,205,65,0.85)",
+                "--backdrop", "#FFFFFF",
+                "--size", "11",
+                "--bold",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        res_a = json.loads(proc_alpha.stdout)
+        self.assertLess(res_a["ratio"], 3.0)
+        self.assertFalse(res_a["hig"]["pass"])
+
 
 if __name__ == "__main__":
     unittest.main()
