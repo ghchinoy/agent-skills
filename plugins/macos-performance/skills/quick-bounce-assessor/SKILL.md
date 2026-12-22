@@ -4,7 +4,7 @@ description: "Assesses macOS/SwiftUI app launch and runtime performance. Evaluat
 license: Apache-2.0
 metadata:
   author: ghchinoy
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Quick Bounce Assessor
@@ -17,7 +17,7 @@ A launch-time and runtime performance reviewer for macOS applications (SwiftUI a
 
 ## Bundled Auditors, Oracles & References
 
-- `references/PERF_CATALOG.md` — Complete anti-pattern → detection → fix catalog (`LCH-*`, `BDY-*`, `CNC-*`, `ARC-*`, `RND-*`) updated for Swift 6.2+ concurrency and macOS 26+ Liquid Glass render budgets.
+- `references/PERF_CATALOG.md` — Complete anti-pattern → detection → fix catalog (`LCH-*`, `BDY-*`, `CNC-*`, `ARC-*`, `RND-*`, `OBS-*`) updated for Swift 6.2+ concurrency, `@Observable` internals, AppKit `Equatable` bridging, and macOS 26+ Liquid Glass render budgets.
 - `references/LaunchSignpost.swift` — Drop-in `OSSignposter` + `@Observable` off-main async bootstrap pattern for measuring cold-start to first frame (`FirstFrame` and `HydrateWorkspace` intervals).
 - `scripts/audit_macos_perf.py` — Tier 1 zero-dependency Python 3 Swift lexical scanner + `Package.swift`/`.xcodeproj`/`.xcconfig` concurrency checker (supports `text`, `json`, and `sarif` output); verified by `scripts/test_audit_macos_perf.py` and also reachable via the backward-compatible wrapper `scripts/scan_launch_path.sh`.
 - `scripts/profile_xctrace.sh` — Tier 2 headless `xcrun xctrace` CLI wrapper for recording `App Launch`, `Time Profiler`, `SwiftUI`, and `Animation Hitches` Instruments traces and exporting TOC XML summaries.
@@ -34,6 +34,7 @@ A launch-time and runtime performance reviewer for macOS applications (SwiftUI a
 3. **Swift 6 / 6.2+ concurrency posture (`CNC-01..03`)** — Swift 6 language mode or `SWIFT_STRICT_CONCURRENCY` adoption across `Package.swift`/`.xcodeproj`/`.xcconfig`, Swift 6.2+ `nonisolated async` functions silently inheriting `@MainActor` without `@concurrent` / `Task.detached`, and unverified `@unchecked Sendable` promises.
 4. **View-model & observation architecture (`ARC-01..03`)** — God-object `ObservableObject` or `@Observable` VMs (>400 lines), `actor` over-use vs. plain `Sendable` services, Combine coordination sprawl vs. `AsyncStream`, and inline `print()` vs. `os.Logger`.
 5. **Steady-state render budget & Liquid Glass (`RND-01..02`)** — High-frequency `Timer`/`DispatchSourceTimer` mutating observed state instead of `TimelineView`/`Canvas`, and expensive `.shadow`/`.blur`/`.glassEffect` modifiers inside `ForEach`/`TimelineView` hot loops.
+6. **SwiftUI `@Observable` & AppKit bridge internals (`OBS-01..03`)** — Per-iteration `@Observable` reads inside `ForEach` closures (capture once before `ForEach`), non-`Equatable` structs stored on `@Observable` classes (always notify on `set`), missing `@ObservationIgnored` on caches/indices/ring buffers (use scalar version counters for high-frequency streams), and `NSViewRepresentable` views missing `@MainActor Equatable` + `.equatable()` update gating.
 
 ---
 

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 TOOL_NAME = "audit_macos_perf"
-TOOL_VERSION = "2.0.0"
+TOOL_VERSION = "2.1.0"
 
 IGNORE_DIRS = {
     ".git",
@@ -56,6 +56,8 @@ RULE_DOCS: dict[str, tuple[str, str]] = {
     "ARC-03": ("WARN", "Inline print() found in app code; prefer os.Logger for structured low-overhead diagnostics."),
     "RND-01": ("WARN", "Timer/DispatchSourceTimer detected; verify it does not mutate @Published/@Observable state at high frequency (use TimelineView/Canvas)."),
     "RND-02": ("WARN", "Expensive visual effect (.shadow/.blur/.glassEffect) inside ForEach/List/TimelineView hot loop degrades scroll/frame budget."),
+    "OBS-01": ("WARN", "Reading an @Observable store/model selection property inside a ForEach closure registers N redundant observation dependencies; capture once before ForEach."),
+    "OBS-02": ("WARN", "Non-Equatable struct stored as a property on an @Observable class fires observation notifications on every assignment even when unchanged; conform the struct to Equatable."),
 }
 
 
@@ -430,7 +432,8 @@ def scan_swift_file(path: Path, rel_path: str, findings: list[Finding]) -> None:
         if close_i == -1:
             continue
         body = code[open_i:close_i]
-        if sync_io_re.search(body) and "Task.detached" not in body:
+        heavy_decode_re = re.compile(r"\b(?:JSONDecoder|JSONEncoder|PropertyListDecoder)\b[\s\S]{0,160}\.(?:decode|encode)\s*\(")
+        if (sync_io_re.search(body) or heavy_decode_re.search(body)) and "Task.detached" not in body:
             findings.append(
                 Finding(
                     rule="CNC-02",
@@ -522,6 +525,64 @@ def scan_swift_file(path: Path, rel_path: str, findings: list[Finding]) -> None:
                     remediation="Avoid per-row offscreen GPU passes (.shadow/.blur/.glassEffect) inside scrolling or animating loops; keep content rows flat or render in Canvas.",
                 )
             )
+
+    # --- OBS-01: Per-iteration store/model property read inside ForEach ------
+    if is_view_file:
+        for _, open_i, close_i in find_call_blocks(code, r"\bForEach\b"):
+            body = code[open_i:close_i]
+            # Flag reads like `store.selectedIncidentID` / `viewModel.activeID` / `manager.selectedID` inside ForEach
+            # while ignoring mutations inside closures (e.g., `store.selectedID = item.id`).
+            for m in re.finditer(
+                r"\b(?:store|viewModel|manager|model|session)\.(?:selected|active|focused|current)[A-Za-z0-9_]*\b(?!\s*=[^=])",
+                body,
+            ):
+                # Skip if on the LHS of an assignment (`==` is a read and SHOULD be flagged!)
+                after = body[m.end() : m.end() + 4].lstrip()
+                if after.startswith("=") and not after.startswith("=="):
+                    continue
+                findings.append(
+                    Finding(
+                        rule="OBS-01",
+                        severity="WARN",
+                        file=rel_path,
+                        line=line_at(code, open_i + m.start()),
+                        message=f"Reading `{m.group(0)}` directly inside ForEach registers N redundant @Observable dependencies per body pass.",
+                        remediation="Capture the value once at the top of `body` (e.g., `let selectedID = store.selectedID`) and pass the captured value into the row.",
+                    )
+                )
+
+    # --- OBS-02: Non-Equatable struct stored on @Observable class ------------
+    non_eq_structs: set[str] = set()
+    for sm in re.finditer(r"\bstruct\s+([A-Z][A-Za-z0-9_]*)(?:\s*:\s*([^{]+))?\s*\{", code):
+        sname = sm.group(1)
+        conformances = sm.group(2) or ""
+        if not re.search(r"\b(?:Equatable|Hashable|View|App|Scene|Commands|FileDocument|Layout|ButtonStyle|LabelStyle|NSViewRepresentable)\b", conformances):
+            non_eq_structs.add(sname)
+
+    if non_eq_structs and "@Observable" in code:
+        for om in re.finditer(r"@Observable\b[\s\S]{0,80}\bclass\s+[A-Z][A-Za-z0-9_]*[^{]*\{", code):
+            open_i = om.end() - 1
+            close_i = find_matching_brace(code, open_i)
+            if close_i == -1:
+                continue
+            class_body = code[open_i:close_i]
+            for sname in sorted(non_eq_structs):
+                # Matches `var prop = StructName(` or `var prop: StructName`
+                pm = re.search(rf"\bvar\s+[A-Za-z_][A-Za-z0-9_]*\s*(?::\s*{sname}\b|=\s*{sname}\s*\()", class_body)
+                if pm:
+                    prefix = class_body[max(0, pm.start() - 40) : pm.start()]
+                    if "@ObservationIgnored" in prefix:
+                        continue
+                    findings.append(
+                        Finding(
+                            rule="OBS-02",
+                            severity="WARN",
+                            file=rel_path,
+                            line=line_at(code, open_i + pm.start()),
+                            message=f"Stored property uses non-Equatable struct `{sname}` on an @Observable class; every assignment unconditionally notifies observers.",
+                            remediation=f"Conform `{sname}` to `Equatable` (or mark internal non-UI state `@ObservationIgnored`) so unchanged assignments skip redundant view updates.",
+                        )
+                    )
 
 
 def filter_findings(findings: list[Finding], only_prefixes: list[str] | None) -> list[Finding]:

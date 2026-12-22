@@ -95,6 +95,24 @@ Anti-pattern → detection → fix reference for `quick-bounce-assessor` (macOS 
 
 ---
 
+## 6. SwiftUI `@Observable` & AppKit Bridge Internals (`OBS-*`)
+
+### `OBS-01` — Reading `@Observable` Store Properties Inside `ForEach` Closures
+- **Why it hurts:** Accessing `store.selectedID` inside `ForEach(items)` registers N identical observation dependencies per body pass (e.g., 500 registrations for 500 rows) and prevents narrow per-row diffing.
+- **Detect:** `store.selected*` / `viewModel.active*` / `manager.focused*` read directly inside `ForEach { ... }`.
+- **Fix:** Capture once at the top of `body` (`let selectedID = store.selectedID`) and pass the captured value into an extracted row `View` struct.
+
+### `OBS-02` — Non-`Equatable` Structs Stored on `@Observable` Classes
+- **Why it hurts:** The `@Observable` macro resolves `shouldNotifyObservers` overloads at compile time. Non-`Equatable` value types fall back to unconditionally returning `true`, firing view invalidations on every assignment even when the value did not change.
+- **Detect:** Value-type `struct` lacking `Equatable`/`Hashable` conformance stored on an `@Observable` class without `@ObservationIgnored`.
+- **Fix:** Conform stored value types to `Equatable` (and mark internal caches, indices, or task handles `@ObservationIgnored`).
+
+### `OBS-03` — High-Frequency Buffers & `NSViewRepresentable` Update Gating
+- **Why it hurts:** Observing large mutable arrays/ring buffers directly at 20–60 Hz triggers O(N) diffing and repeated `updateNSView` buffer reloads whenever unrelated sibling UI state (e.g., sidebar toggles or sliders) changes.
+- **Fix:** Mark large backing ring buffers and lookup indices `@ObservationIgnored`, expose narrow `Equatable` scalar version counters (`logGeneration: UInt64`) or coalesced snapshots, and conform bridged `NSViewRepresentable` types to `@MainActor Equatable` (with `.equatable()` and an isolated container view) so unrelated SwiftUI updates trigger zero `updateNSView` calls.
+
+---
+
 ## Runtime Verification (Oracles)
 
 Static scans locate candidates; always measure real wall-clock and GPU cost:

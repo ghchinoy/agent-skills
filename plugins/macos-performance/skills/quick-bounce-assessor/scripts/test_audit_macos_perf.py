@@ -192,6 +192,48 @@ let msg = "Data(contentsOf: foo) waitUntilExit()"
             self.assertEqual(sarif["version"], "2.1.0")
             self.assertEqual(sarif["runs"][0]["results"][0]["ruleId"], "LCH-02")
 
+    def test_v21_observable_internals_and_multiline_decode(self) -> None:
+        findings = self._audit(
+            {
+                "Package.swift": "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"Demo\")\n",
+                "Sources/Store.swift": """
+import Foundation
+import Observation
+
+struct UncomparedTheme {
+    var accent: String
+}
+
+@Observable
+final class DemoStore {
+    var selectedItemID: UUID?
+    var theme = UncomparedTheme(accent: "#0A84FF")
+
+    nonisolated func parseBulk(_ data: Data) async -> [String] {
+        let decoder = JSONDecoder()
+        return (try? decoder.decode([String].self, from: data)) ?? []
+    }
+}
+""",
+                "Sources/ListView.swift": """
+import SwiftUI
+
+struct ListView: View {
+    let store: DemoStore
+    let items: [UUID]
+    var body: some View {
+        ForEach(items, id: \\.self) { id in
+            Text(id == store.selectedItemID ? "Selected" : "Idle")
+        }
+    }
+}
+""",
+            }
+        )
+        rules = {f.rule for f in findings}
+        for expected in ("OBS-01", "OBS-02", "CNC-02"):
+            self.assertIn(expected, rules, f"Expected {expected} in {rules}")
+
 
 if __name__ == "__main__":
     unittest.main()
