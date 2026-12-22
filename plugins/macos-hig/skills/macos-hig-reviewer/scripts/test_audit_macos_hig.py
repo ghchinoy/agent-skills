@@ -277,7 +277,7 @@ struct DemoApp: App {
             }
         )
         rules = {f.rule for f in findings}
-        for expected in ("CLR-01", "TYP-01", "SCN-04"):
+        for expected in ("CLR-01", "TYP-01", "SCN-06"):
             self.assertIn(expected, rules, f"Expected {expected} in {rules}")
 
         # Verify offline check_contrast.py calculator
@@ -315,6 +315,78 @@ struct DemoApp: App {
         res_a = json.loads(proc_alpha.stdout)
         self.assertLess(res_a["ratio"], 3.0)
         self.assertFalse(res_a["hig"]["pass"])
+
+    def test_v22_promoted_rules_and_apple_system_color_presets(self) -> None:
+        findings = self._audit_source(
+            {
+                "Package.swift": """
+// swift-tools-version: 6.2
+import PackageDescription
+let package = Package(
+    name: "Demo",
+    targets: [.executableTarget(name: "Demo")]
+)
+""",
+                "Sources/DemoApp.swift": """
+import SwiftUI
+
+@main
+struct DemoApp: App {
+    @State private var loaded = false
+    @State private var showInspector = false
+    var body: some Scene {
+        WindowGroup {
+            NavigationSplitView {
+                List { Text("Nav") }
+            } detail: {
+                Text("Warning")
+                    .foregroundStyle(.white)
+                    .background(.orange)
+            }
+            .inspector(isPresented: $showInspector) { Text("Info") }
+            .frame(minWidth: 960, minHeight: 600)
+        }
+        .commands {
+            CommandMenu("Model") {
+                if loaded {
+                    Button("Unload Model") { loaded = false }
+                } else {
+                    Button("Load Model") { loaded = true }
+                }
+            }
+        }
+        Settings {
+            TabView {
+                Text("General")
+                Text("Advanced")
+            }
+        }
+    }
+}
+""",
+            }
+        )
+        rules = {f.rule for f in findings}
+        for expected in ("WIN-02", "MEN-03", "SCN-04", "SCN-05", "SCN-06", "CLR-01"):
+            self.assertIn(expected, rules, f"Expected {expected} in {rules}")
+
+        clr_findings = [f for f in findings if f.rule == "CLR-01"]
+        self.assertTrue(
+            any("2.20:1" in f.remediation for f in clr_findings),
+            f"Expected Apple system-color contrast note in CLR-01 remediation: {clr_findings}",
+        )
+
+        # Verify Apple system-color presets in check_contrast.py
+        for preset, expected_ratio in (("apple-orange", 2.2), ("apple-green", 2.22)):
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT_DIR / "check_contrast.py"), "--fg", "white", "--bg", preset],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            res = json.loads(proc.stdout)
+            self.assertAlmostEqual(res["ratio"], expected_ratio, places=1)
+            self.assertFalse(res["wcag"]["aa_normal"])
 
 
 if __name__ == "__main__":

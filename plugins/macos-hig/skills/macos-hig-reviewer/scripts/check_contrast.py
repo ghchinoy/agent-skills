@@ -8,7 +8,10 @@ sRGB compositing) against Apple's macOS HIG Accessibility & Dark Mode tables:
   - Dark Mode minimum across all appearances: >= 4.5:1
   - Dark Mode preferred custom color target: >= 7.0:1
 
-Accepts #RGB, #RRGGBB, #RRGGBBAA, rgb(r,g,b), rgba(r,g,b,a), or unit floats (0..1).
+Accepts #RGB, #RRGGBB, #RRGGBBAA, rgb(r,g,b), rgba(r,g,b,a), unit floats (0..1),
+or Apple system-color preset names (e.g. white, black, apple-orange, apple-green,
+apple-red, apple-blue, apple-yellow, apple-teal, apple-indigo, apple-purple,
+apple-pink, apple-gray, plus -dark variants).
 """
 
 from __future__ import annotations
@@ -19,9 +22,44 @@ import re
 import sys
 from typing import Any
 
+# Canonical Apple macOS HIG sRGB system color presets (Light & Dark variants)
+APPLE_SYSTEM_COLORS: dict[str, str] = {
+    "white": "#FFFFFF",
+    "black": "#000000",
+    "apple-red": "#FF3B30",
+    "apple-red-dark": "#FF453A",
+    "apple-orange": "#FF9500",
+    "apple-orange-dark": "#FF9F0A",
+    "apple-yellow": "#FFCC00",
+    "apple-yellow-dark": "#FFD60A",
+    "apple-green": "#34C759",
+    "apple-green-dark": "#30D158",
+    "apple-mint": "#00C7BE",
+    "apple-mint-dark": "#63E6E2",
+    "apple-teal": "#30B0C7",
+    "apple-teal-dark": "#40C8E0",
+    "apple-cyan": "#32ADE6",
+    "apple-cyan-dark": "#64D2FF",
+    "apple-blue": "#007AFF",
+    "apple-blue-dark": "#0A84FF",
+    "apple-indigo": "#5856D6",
+    "apple-indigo-dark": "#5E5CE6",
+    "apple-purple": "#AF52DE",
+    "apple-purple-dark": "#BF5AF2",
+    "apple-pink": "#FF2D55",
+    "apple-pink-dark": "#FF375F",
+    "apple-brown": "#A2845E",
+    "apple-brown-dark": "#AC8E68",
+    "apple-gray": "#8E8E93",
+    "apple-gray-dark": "#98989D",
+}
+
 
 def parse_color(raw: str) -> tuple[float, float, float, float]:
     s = raw.strip()
+    preset = APPLE_SYSTEM_COLORS.get(s.lower())
+    if preset is not None:
+        s = preset
     if s.startswith("#"):
         hx = s[1:]
         if len(hx) == 3:
@@ -57,7 +95,9 @@ def parse_color(raw: str) -> tuple[float, float, float, float]:
             min(max(a, 0.0), 1.0),
         )
 
-    raise ValueError(f"Unsupported color format: {raw} (use #RRGGBB, #RRGGBBAA, rgb(...), or rgba(...))")
+    raise ValueError(
+        f"Unsupported color format: {raw} (use #RRGGBB, #RRGGBBAA, rgb(...), rgba(...), or preset like apple-orange / apple-green / white)"
+    )
 
 
 def composite_over(fg: tuple[float, float, float, float], bg: tuple[float, float, float, float]) -> tuple[float, float, float]:
@@ -154,8 +194,8 @@ def evaluate_contrast(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Offline WCAG 2.1 & Apple HIG color contrast calculator")
-    parser.add_argument("--fg", required=True, help="Foreground color (#RRGGBB, #RRGGBBAA, rgb(), rgba())")
-    parser.add_argument("--bg", required=True, help="Background color (#RRGGBB, #RRGGBBAA, rgb(), rgba())")
+    parser.add_argument("--fg", required=True, help="Foreground color (#RRGGBB, rgb(), rgba(), or preset like white, black, apple-orange)")
+    parser.add_argument("--bg", required=True, help="Background color (#RRGGBB, rgb(), rgba(), or preset like apple-green, apple-orange)")
     parser.add_argument("--backdrop", help="Opaque backdrop color when --bg is translucent")
     parser.add_argument("--size", type=float, default=13.0, help="Font size in points (default: 13.0)")
     parser.add_argument("--bold", action="store_true", help="Whether text uses bold weight")

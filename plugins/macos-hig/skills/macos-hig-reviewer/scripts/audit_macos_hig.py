@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 TOOL_NAME = "audit_macos_hig"
-TOOL_VERSION = "2.1.0"
+TOOL_VERSION = "2.2.0"
 
 IGNORE_DIRS = {
     ".git",
@@ -45,10 +45,14 @@ RULE_DOCS: dict[str, tuple[str, str]] = {
     "SCN-01": ("FAIL", "iOS-only UIKit or navigation APIs found in macOS target code."),
     "SCN-02": ("WARN", "Deprecated NavigationView used; prefer NavigationSplitView or NavigationStack on macOS."),
     "SCN-03": ("WARN", "@AppStorage user preferences declared without a standard Settings { ... } scene."),
-    "SCN-04": ("WARN", "Standalone SwiftPM macOS App with UtilityWindow lacks NSApplicationDelegateAdaptor activation (setActivationPolicy(.regular) + activate())."),
+    "SCN-04": ("WARN", "NavigationSplitView missing SidebarCommands() or .inspector(isPresented:) missing InspectorCommands() in Menu Bar commands."),
+    "SCN-05": ("WARN", "TabView inside Settings scene is unbound (missing selection: binding backed by @AppStorage for tab persistence)."),
+    "SCN-06": ("WARN", "Standalone SwiftPM .executableTarget macOS SwiftUI App lacks NSApp.setActivationPolicy(.regular) in applicationDidFinishLaunching."),
     "MEN-01": ("FAIL", "macOS App lacks Menu Bar command definitions (.commands, CommandGroup, CommandMenu, or AppKit NSMenu/MainMenu)."),
     "MEN-02": ("WARN", "Legacy 'Preferences' UI copy used instead of macOS 'Settings' terminology."),
+    "MEN-03": ("WARN", "CommandMenu/CommandGroup uses conditional if/else hiding lifecycle commands instead of keeping both visible with .disabled(...)."),
     "WIN-01": ("WARN", "Primary WindowGroup appears non-resizable or artificially fixed-size."),
+    "WIN-02": ("WARN", "Primary WindowGroup sets minWidth > 800pt or non-tiling resizability, blocking macOS half-screen Window Tiling on 13-16in displays."),
     "A11Y-01": ("FAIL", "Icon-only Button missing .accessibilityLabel(...) for VoiceOver."),
     "A11Y-02": ("WARN", "Interactive .onTapGesture without button accessibility trait, or unbalanced NSCursor.push() inside .onHover."),
     "A11Y-03": ("WARN", "Animations used across project without referencing accessibilityReduceMotion."),
@@ -363,7 +367,19 @@ def scan_swift_file(
         m = re.search(r"\bUtilityWindow\s*\(", code_only)
         project_signals["has_utility_window"] = True
         project_signals.setdefault("utility_window_loc", (rel_path, line_at(code_only, m.start())))
-    if re.search(r"\bsetActivationPolicy\s*\(\s*\.regular\s*\)|@NSApplicationDelegateAdaptor\b", code_only):
+    if re.search(r"\bNavigationSplitView\b", code_only):
+        m = re.search(r"\bNavigationSplitView\b", code_only)
+        project_signals["has_split_view"] = True
+        project_signals.setdefault("split_view_loc", (rel_path, line_at(code_only, m.start())))
+    if re.search(r"\bSidebarCommands\s*\(", code_only):
+        project_signals["has_sidebar_commands"] = True
+    if re.search(r"\.inspector\s*\(\s*isPresented\s*:", code_only):
+        m = re.search(r"\.inspector\s*\(\s*isPresented\s*:", code_only)
+        project_signals["has_inspector"] = True
+        project_signals.setdefault("inspector_loc", (rel_path, line_at(code_only, m.start())))
+    if re.search(r"\bInspectorCommands\s*\(", code_only):
+        project_signals["has_inspector_commands"] = True
+    if re.search(r"\bsetActivationPolicy\s*\(\s*\.regular\s*\)", code_only):
         project_signals["has_app_delegate_activation"] = True
 
     # --- GLS-01: .glassEffect inside content-layer containers ----------------
@@ -487,7 +503,39 @@ def scan_swift_file(
             )
         )
 
-    # --- WIN-01: Non-resizable primary WindowGroup ---------------------------
+    # --- MEN-03: Conditional if/else hiding commands inside CommandMenu ------
+    for _, cm_open, cm_close in find_call_blocks(code_only, r"\b(?:CommandMenu|CommandGroup)\b"):
+        cm_body = code_only[cm_open:cm_close]
+        if_else_m = re.search(r"\bif\b[\s\S]{0,240}\bButton\b[\s\S]{0,240}\}\s*else\s*\{[\s\S]{0,240}\bButton\b", cm_body)
+        if if_else_m:
+            findings.append(
+                Finding(
+                    rule="MEN-03",
+                    severity="WARN",
+                    file=rel_path,
+                    line=line_at(code_only, cm_open + if_else_m.start()),
+                    message="CommandMenu/CommandGroup hides commands behind `if/else` instead of keeping items visible and using `.disabled(...)`.",
+                    remediation="Per macOS HIG, keep lifecycle Menu Bar commands (e.g., Load/Unload, Start/Stop) consistently visible and toggle availability via `.disabled(...)`.",
+                )
+            )
+
+    # --- SCN-05: Unbound TabView inside Settings scene -----------------------
+    for _, st_open, st_close in find_call_blocks(code_only, r"\bSettings\b"):
+        st_body = code_only[st_open:st_close]
+        unbound_tab = re.search(r"\bTabView\s*\{", st_body)
+        if unbound_tab:
+            findings.append(
+                Finding(
+                    rule="SCN-05",
+                    severity="WARN",
+                    file=rel_path,
+                    line=line_at(code_only, st_open + unbound_tab.start()),
+                    message="Unbound `TabView { ... }` inside `Settings` scene does not persist the selected tab across launches.",
+                    remediation="Bind `TabView(selection: $selectedTab)` to an `@AppStorage` property so macOS restores the user's last Settings pane.",
+                )
+            )
+
+    # --- WIN-01 & WIN-02: Non-resizable or half-screen-tiling-blocking WindowGroup ---
     for _, open_i, close_i in find_call_blocks(code_only, r"\bWindowGroup\b"):
         body = code_only[open_i:close_i]
         has_fixed_wh = re.search(r"\.frame\s*\([^)]*\bwidth\s*:[^)]*\bheight\s*:", body)
@@ -501,6 +549,33 @@ def scan_swift_file(
                     line=line_at(code_only, open_i + has_fixed_wh.start()),
                     message="Primary WindowGroup combines fixed width/height with .fixedSize(), preventing user resizing.",
                     remediation="Use .frame(minWidth: ..., minHeight: ...), .defaultSize(width:height:), and .windowResizability(.contentMinSize) on primary workspace windows.",
+                )
+            )
+
+        # WIN-02: minWidth > 800pt or .windowResizability(.contentSize) blocking half-screen tiling
+        for mw in re.finditer(r"\bminWidth\s*:\s*([0-9]+(?:\.[0-9]+)?)", body):
+            if float(mw.group(1)) > 800.0:
+                findings.append(
+                    Finding(
+                        rule="WIN-02",
+                        severity="WARN",
+                        file=rel_path,
+                        line=line_at(code_only, open_i + mw.start()),
+                        message=f"Primary WindowGroup sets `minWidth: {mw.group(1)}` (> 800pt), blocking macOS half-screen Window Tiling on 13-16in displays.",
+                        remediation="Keep `minWidth <= 800` (e.g., 640-720pt) and pair `.defaultSize(width:height:)` with `.windowResizability(.contentMinSize)`.",
+                    )
+                )
+        tail_scene = code_only[close_i + 1 : close_i + 200]
+        cs_m = re.search(r"\.windowResizability\s*\(\s*\.contentSize\s*\)", tail_scene)
+        if cs_m:
+            findings.append(
+                Finding(
+                    rule="WIN-02",
+                    severity="WARN",
+                    file=rel_path,
+                    line=line_at(code_only, close_i + 1 + cs_m.start()),
+                    message="Primary WindowGroup uses `.windowResizability(.contentSize)`, which can prevent half-screen macOS Window Tiling.",
+                    remediation="Use `.windowResizability(.contentMinSize)` on primary resizable workspace windows (reserve `.contentSize` for compact utility/Settings windows).",
                 )
             )
 
@@ -603,11 +678,15 @@ def scan_swift_file(
                 )
             )
 
-    # --- CLR-01: Hardcoded structural color literals -------------------------
+    # --- CLR-01: Hardcoded structural color literals & low-contrast system badge pairs ---
     for m in re.finditer(
         r"(?:\b(?:Color\.(?:white|black)\b|Color\s*\(\s*(?:red|srgbRed)\s*:|NSColor\s*\(\s*(?:srgbRed|calibratedRed|deviceRed)\s*:)|\.(?:foregroundStyle|foregroundColor|background)\s*\(\s*\.(?:white|black)\b)",
         code_only,
     ):
+        nearby = code_only[max(0, m.start() - 120) : min(len(code_only), m.end() + 160)]
+        system_badge_note = ""
+        if ".white" in m.group(0) and re.search(r"\.(?:orange|green|yellow)\b", nearby):
+            system_badge_note = " Note: white text on Apple system .orange (#FF9500 -> 2.20:1) or .green (#34C759 -> 2.22:1) fails WCAG AA (4.5:1); verify with `check_contrast.py --fg white --bg apple-orange` and use a darkened accessible fill or tinted-background + dark-label style."
         findings.append(
             Finding(
                 rule="CLR-01",
@@ -615,7 +694,7 @@ def scan_swift_file(
                 file=rel_path,
                 line=line_at(code_only, m.start()),
                 message=f"Hardcoded color `{m.group(0).strip()}` does not adapt to Dark Mode or Increase Contrast.",
-                remediation="Prefer semantic colors (.primary, .secondary, .accentColor, Color(nsColor: .windowBackgroundColor), Color(nsColor: .controlBackgroundColor)) or named Asset Catalog colors.",
+                remediation=f"Prefer semantic colors (.primary, .secondary, .accentColor, Color(nsColor: .windowBackgroundColor), Color(nsColor: .controlBackgroundColor)) or named Asset Catalog colors.{system_badge_note}",
             )
         )
 
@@ -631,7 +710,7 @@ def scan_swift_file(
                 file=rel_path,
                 line=line_at(code_only, m.start()),
                 message=f"Fixed font size `{m.group(0).strip()}` bypasses semantic macOS text styles and text-size scaling.",
-                remediation="Use semantic text styles (.largeTitle, .title, .headline, .body, .callout, .footnote, .caption) or @ScaledMetric where possible.",
+                remediation="Use semantic text styles (.largeTitle, .title, .headline, .body, .callout, .footnote, .caption) paired with `.dynamicTypeSize(...)` presets for Cmd+/Cmd- desktop reading zoom (see `macos-hig-foundations/references/AccessibilityAndFocus.swift`).",
             )
         )
 
@@ -884,6 +963,10 @@ def run_audit(
                 "has_animation": False,
                 "has_reduce_motion": False,
                 "has_utility_window": False,
+                "has_split_view": False,
+                "has_sidebar_commands": False,
+                "has_inspector": False,
+                "has_inspector_commands": False,
                 "has_app_delegate_activation": False,
             }
             base = target if target.is_dir() else target.parent
@@ -934,22 +1017,56 @@ def run_audit(
                     )
                 )
 
-            has_package_swift = (base / "Package.swift").is_file()
-            if (
-                has_package_swift
-                and project_signals["has_swiftui_app"]
-                and project_signals["has_utility_window"]
-                and not project_signals["has_app_delegate_activation"]
-            ):
-                uw_file, uw_line = project_signals.get("utility_window_loc", (str(target), 1))
+            if project_signals["has_swiftui_app"] and project_signals["has_split_view"] and not project_signals["has_sidebar_commands"]:
+                sv_file, sv_line = project_signals.get("split_view_loc", (str(target), 1))
                 findings.append(
                     Finding(
                         rule="SCN-04",
                         severity="WARN",
+                        file=sv_file,
+                        line=sv_line,
+                        message="NavigationSplitView used without `SidebarCommands()` in the App's `.commands` block.",
+                        remediation="Add `SidebarCommands()` inside `.commands { ... }` so View -> Hide/Show Sidebar (⌃⌘S) works via the Menu Bar.",
+                    )
+                )
+
+            if project_signals["has_swiftui_app"] and project_signals["has_inspector"] and not project_signals["has_inspector_commands"]:
+                in_file, in_line = project_signals.get("inspector_loc", (str(target), 1))
+                findings.append(
+                    Finding(
+                        rule="SCN-04",
+                        severity="WARN",
+                        file=in_file,
+                        line=in_line,
+                        message="`.inspector(isPresented:)` used without `InspectorCommands()` in the App's `.commands` block.",
+                        remediation="Add `InspectorCommands()` inside `.commands { ... }` so View -> Hide/Show Inspector (⌃⌘I) is exposed in the Menu Bar.",
+                    )
+                )
+
+            pkg_swift = base / "Package.swift"
+            has_spm_exec = False
+            if pkg_swift.is_file():
+                try:
+                    pkg_text = pkg_swift.read_text(encoding="utf-8", errors="replace")
+                    has_spm_exec = (".executableTarget" in pkg_text) or project_signals["has_utility_window"]
+                except OSError:
+                    has_spm_exec = project_signals["has_utility_window"]
+
+            if (
+                has_spm_exec
+                and project_signals["has_swiftui_app"]
+                and not project_signals["has_app_delegate_activation"]
+            ):
+                loc_key = "utility_window_loc" if project_signals["has_utility_window"] else "app_file"
+                uw_file, uw_line = project_signals.get(loc_key, (str(target), 1))
+                findings.append(
+                    Finding(
+                        rule="SCN-06",
+                        severity="WARN",
                         file=uw_file,
                         line=uw_line,
-                        message="SwiftPM macOS App combines WindowGroup + UtilityWindow without NSApplicationDelegateAdaptor (`setActivationPolicy(.regular)` + `NSApp.activate()`).",
-                        remediation="Add `@NSApplicationDelegateAdaptor` calling `NSApp.setActivationPolicy(.regular)` and `NSApp.activate()` in `applicationDidFinishLaunching` so the primary window reliably opens foregrounded.",
+                        message="Standalone SwiftPM `.executableTarget` macOS SwiftUI App lacks `NSApp.setActivationPolicy(.regular)` in `applicationDidFinishLaunching`.",
+                        remediation="Add `@NSApplicationDelegateAdaptor` calling `NSApp.setActivationPolicy(.regular)` and `NSApp.activate(ignoringOtherApps: true)` in `applicationDidFinishLaunching` so the primary window reliably opens foregrounded.",
                     )
                 )
 

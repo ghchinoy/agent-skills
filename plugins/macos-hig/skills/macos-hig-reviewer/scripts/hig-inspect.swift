@@ -37,12 +37,23 @@ struct WindowSummary: Codable {
     let interactiveControls: Int
 }
 
+struct TCCPermissions: Codable {
+    let accessibility: Bool
+    let axTreeReadable: Bool
+    let axErrorCode: Int32
+    let screenRecording: Bool
+    let status: String // "ok" or "not_checked_tcc_missing"
+    let note: String?
+}
+
 struct InspectionReport: Codable {
     let tool: String
     let version: String
     let appName: String
+    let executableName: String?
     let bundleIdentifier: String?
     let pid: Int32
+    let tccPermissions: TCCPermissions
     let menuBarItems: [String]
     let windows: [WindowSummary]
     let summary: [String: Int]
@@ -66,7 +77,7 @@ func printUsage() {
 
     Options:
       --pid <PID>            Attach to running macOS process ID
-      --app <Name|BundleID>  Attach to running macOS app by localized name or bundle ID
+      --app <Name|Exec|ID>   Attach to running macOS app by localized name, executable name, or bundle ID
       --screenshot <dir>     Capture on-screen windows via /usr/sbin/screencapture into <dir>
       --json                 Emit JSON report instead of human-readable text
       --fail-on <level>      Exit non-zero on severity: fail | warn | none (default: fail)
@@ -595,7 +606,8 @@ func resolveRunningApp(opts: CLIOptions) -> NSRunningApplication? {
         let lower = query.lowercased()
         return NSWorkspace.shared.runningApplications.first { app in
             (app.bundleIdentifier?.lowercased() == lower) ||
-            (app.localizedName?.lowercased() == lower)
+            (app.localizedName?.lowercased() == lower) ||
+            (app.executableURL?.lastPathComponent.lowercased() == lower)
         }
     }
     return nil
@@ -605,23 +617,38 @@ guard let opts = parseArgs() else {
     exit(2)
 }
 
-if !AXIsProcessTrusted() {
+let axTrusted = AXIsProcessTrusted()
+let screenRecGranted = CGPreflightScreenCaptureAccess()
+
+if !axTrusted {
     let msg = "Accessibility permission required: grant access to your terminal or runner under System Settings > Privacy & Security > Accessibility."
     if opts.asJSON {
-        let errPayload: [String: Any] = ["error": "accessibility_permission_denied", "message": msg]
+        let errPayload: [String: Any] = [
+            "error": "accessibility_permission_denied",
+            "status": "not_checked_tcc_missing",
+            "tccPermissions": [
+                "accessibility": false,
+                "axTreeReadable": false,
+                "axErrorCode": Int(AXError.apiDisabled.rawValue),
+                "screenRecording": screenRecGranted,
+                "status": "not_checked_tcc_missing",
+                "note": msg,
+            ],
+            "message": msg,
+        ]
         if let data = try? JSONSerialization.data(withJSONObject: errPayload, options: [.prettyPrinted]),
            let str = String(data: data, encoding: .utf8) {
             print(str)
         }
     } else {
-        fputs("[ERROR] \(msg)\n", stderr)
+        fputs("[NOT CHECKED - TCC] \(msg)\n", stderr)
     }
     exit(2)
 }
 
 guard let runningApp = resolveRunningApp(opts: opts) else {
     let desc = opts.pid.map { "PID \($0)" } ?? (opts.appQuery ?? "unknown")
-    fputs("[ERROR] No running macOS application matched \(desc).\n", stderr)
+    fputs("[ERROR] No running macOS application matched \(desc) (checked localizedName, executable name, and bundleIdentifier).\n", stderr)
     exit(2)
 }
 
@@ -629,12 +656,38 @@ let pid = runningApp.processIdentifier
 let appElement = AXUIElementCreateApplication(pid)
 var findings: [Finding] = []
 
-let menuTitles = inspectMenuBar(appElement: appElement, findings: &findings)
+var probeWinVal: CFTypeRef?
+let axProbeErr = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &probeWinVal)
+let axTreeReadable = (axProbeErr == .success)
+
+let tccStatus: String
+let tccNote: String?
+if !axTreeReadable && (axProbeErr == .apiDisabled || axProbeErr == .cannotComplete) {
+    tccStatus = "not_checked_tcc_missing"
+    tccNote = "AXUIElement returned error \(axProbeErr.rawValue) despite AXIsProcessTrusted()=\(axTrusted); runner lacks live Accessibility TCC access (report live AX checks as Not Checked rather than 0 FAIL)."
+} else if opts.screenshotDir != nil && !screenRecGranted {
+    tccStatus = "not_checked_tcc_missing"
+    tccNote = "Screen Recording TCC permission is not granted for this runner; window screenshots may fail."
+} else {
+    tccStatus = "ok"
+    tccNote = nil
+}
+
+let tccPermissions = TCCPermissions(
+    accessibility: axTrusted,
+    axTreeReadable: axTreeReadable,
+    axErrorCode: axProbeErr.rawValue,
+    screenRecording: screenRecGranted,
+    status: tccStatus,
+    note: tccNote
+)
+
+let menuTitles = axTreeReadable ? inspectMenuBar(appElement: appElement, findings: &findings) : []
 let screenFrames = axVisibleScreenFrames()
 let quartzWindows = fetchQuartzWindows(for: pid)
 
 var windowSummaries: [WindowSummary] = []
-if let rawWindows = axCopyValue(appElement, kAXWindowsAttribute) as? [Any] {
+if axTreeReadable, let rawWindows = probeWinVal as? [Any] {
     let axWindows: [AXUIElement] = rawWindows.compactMap { item in
         let cf = item as CFTypeRef
         guard CFGetTypeID(cf) == AXUIElementGetTypeID() else { return nil }
@@ -658,10 +711,12 @@ let warnCount = findings.filter { $0.severity == "WARN" }.count
 
 let report = InspectionReport(
     tool: "hig-inspect",
-    version: "2.0.0",
+    version: "2.2.0",
     appName: runningApp.localizedName ?? "Unknown",
+    executableName: runningApp.executableURL?.lastPathComponent,
     bundleIdentifier: runningApp.bundleIdentifier,
     pid: pid,
+    tccPermissions: tccPermissions,
     menuBarItems: menuTitles,
     windows: windowSummaries,
     summary: ["fail": failCount, "warn": warnCount],
@@ -675,8 +730,12 @@ if opts.asJSON {
         print(str)
     }
 } else {
-    print("macOS HIG Live Inspector (hig-inspect v2.0.0)")
-    print("App: \(report.appName) (PID \(report.pid), Bundle: \(report.bundleIdentifier ?? "none"))")
+    print("macOS HIG Live Inspector (hig-inspect v2.2.0)")
+    print("App: \(report.appName) (Exec: \(report.executableName ?? "unknown"), PID \(report.pid), Bundle: \(report.bundleIdentifier ?? "none"))")
+    print("TCC Permissions: accessibility=\(tccPermissions.accessibility), axTreeReadable=\(tccPermissions.axTreeReadable) (err=\(tccPermissions.axErrorCode)), screenRecording=\(tccPermissions.screenRecording) [\(tccPermissions.status)]")
+    if let note = tccPermissions.note {
+        print("[NOT CHECKED] \(note)")
+    }
     print("Menu Bar: \(report.menuBarItems.isEmpty ? "(unavailable)" : report.menuBarItems.joined(separator: " | "))")
     print("Windows inspected: \(report.windows.count)")
     for w in report.windows {
@@ -684,7 +743,9 @@ if opts.asJSON {
         print("  - \(w.title): \(Int(w.frame[2]))x\(Int(w.frame[3])) (toolbar: \(w.hasToolbar), controls: \(w.interactiveControls)\(shotNote))")
     }
     print("Summary: \(failCount) FAIL, \(warnCount) WARN\n")
-    if findings.isEmpty {
+    if tccPermissions.status != "ok" {
+        print("[NOT CHECKED] Live AX tree inspection skipped due to missing TCC permission (do not report as 0 FAIL).")
+    } else if findings.isEmpty {
         print("[PASS] Zero live macOS HIG findings.")
     } else {
         for f in findings {
@@ -693,6 +754,10 @@ if opts.asJSON {
             print("  Fix: \(f.remediation)")
         }
     }
+}
+
+if tccPermissions.status != "ok" && !axTreeReadable {
+    exit(2)
 }
 
 if opts.failOn == "fail" && failCount > 0 {

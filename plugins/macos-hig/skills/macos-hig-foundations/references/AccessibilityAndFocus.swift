@@ -135,3 +135,92 @@ struct AccessibleStatusPanel: View {
         // Trigger async refresh
     }
 }
+
+// MARK: - Desktop Reading-Scale Presets (TYP-01 Remediation Pattern)
+//
+// Avoid NSFont.systemFont(ofSize: base + delta) when implementing Cmd+/Cmd-/Cmd+0
+// desktop reading zoom. Instead, keep every Text view on semantic styles (.headline,
+// .body, .callout, .caption) and scale the entire workspace cleanly via .dynamicTypeSize(_:).
+
+enum DesktopReadingScale: String, CaseIterable, Identifiable {
+    case compact = "compact"
+    case standard = "standard"
+    case comfortable = "comfortable"
+    case large = "large"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .compact: return "Compact"
+        case .standard: return "Standard"
+        case .comfortable: return "Comfortable"
+        case .large: return "Large"
+        }
+    }
+
+    var dynamicTypeSize: DynamicTypeSize {
+        switch self {
+        case .compact: return .medium
+        case .standard: return .large
+        case .comfortable: return .xLarge
+        case .large: return .xxLarge
+        }
+    }
+
+    var nextLarger: DesktopReadingScale {
+        let all = Self.allCases
+        guard let idx = all.firstIndex(of: self), idx + 1 < all.count else { return self }
+        return all[idx + 1]
+    }
+
+    var nextSmaller: DesktopReadingScale {
+        let all = Self.allCases
+        guard let idx = all.firstIndex(of: self), idx > 0 else { return self }
+        return all[idx - 1]
+    }
+}
+
+struct ReadingScaleWorkspace<Content: View>: View {
+    @AppStorage("desktopReadingScale") private var scaleRaw: String = DesktopReadingScale.standard.rawValue
+    @ViewBuilder let content: () -> Content
+
+    private var scale: DesktopReadingScale {
+        DesktopReadingScale(rawValue: scaleRaw) ?? .standard
+    }
+
+    var body: some View {
+        content()
+            .dynamicTypeSize(scale.dynamicTypeSize)
+    }
+}
+
+struct ReadingScaleCommands: Commands {
+    @AppStorage("desktopReadingScale") private var scaleRaw: String = DesktopReadingScale.standard.rawValue
+
+    private var scale: DesktopReadingScale {
+        DesktopReadingScale(rawValue: scaleRaw) ?? .standard
+    }
+
+    var body: some Commands {
+        CommandGroup(after: .textFormatting) {
+            Button("Increase Reading Size") {
+                scaleRaw = scale.nextLarger.rawValue
+            }
+            .keyboardShortcut("+", modifiers: .command)
+            .disabled(scale == .large)
+
+            Button("Decrease Reading Size") {
+                scaleRaw = scale.nextSmaller.rawValue
+            }
+            .keyboardShortcut("-", modifiers: .command)
+            .disabled(scale == .compact)
+
+            Button("Reset Reading Size") {
+                scaleRaw = DesktopReadingScale.standard.rawValue
+            }
+            .keyboardShortcut("0", modifiers: .command)
+            .disabled(scale == .standard)
+        }
+    }
+}

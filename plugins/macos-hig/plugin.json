@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "macos-hig",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "macOS Human Interface Guidelines suite covering Liquid Glass foundations, desktop scenes and layout, keyboard/pointer/touch interactions, and 3-tier HIG compliance validation (static Swift/.app bundle scanner, live AXUIElement window inspector, and XCTest accessibility oracle).",
   "author": {
     "name": "ghchinoy",

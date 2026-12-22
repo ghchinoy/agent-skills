@@ -4,7 +4,7 @@ description: "Visual and accessibility foundations for macOS applications follow
 license: Apache-2.0
 metadata:
   author: ghchinoy
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # macOS HIG: Visual & Accessibility Foundations
