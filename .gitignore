@@ -2,3 +2,7 @@ sources/
 .serena/
 .antigravitycli/
 
+
+# Python bytecode
+__pycache__/
+*.pyc

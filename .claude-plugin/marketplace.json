@@ -199,6 +199,14 @@
       "skills": [
         "./plugins/stitch-loop/skills/stitch-loop-workflow"
       ]
+    },
+    {
+      "name": "visual-design",
+      "source": "./plugins/visual-design",
+      "description": "Cross-platform visual composition, design language coherence, and UI pattern assessment: evaluates spatial pane budgets, single-source control placement, surface restraint, typography measure, destructive-action isolation, and pixel-grounded screenshot audits.",
+      "skills": [
+        "./plugins/visual-design/skills/design-composition-assessor"
+      ]
     }
   ]
 }
