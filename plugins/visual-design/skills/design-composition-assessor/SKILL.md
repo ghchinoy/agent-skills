@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires python3 for offline screenshot pixel sanity checks; optional multimodal screenshot review when rendered captures are available.
 metadata:
   author: ghchinoy
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Design Language & Visual Composition Assessor
@@ -25,7 +25,8 @@ Static platform linters verify syntax and rule compliance, yet apps that pass `0
 
 - [`references/composition-antipatterns.md`](references/composition-antipatterns.md) — Empirically observed compositional failure modes (`C1`–`C8`), concrete symptoms, and restraint rules.
 - [`references/design-pattern-catalog.md`](references/design-pattern-catalog.md) — Decision matrix for recommending spatial layouts (2-pane vs. 3-pane, default inspector state, seamless vs. boxed surfaces, single-source filters, density tiers).
-- [`scripts/audit_screenshot_metrics.py`](scripts/audit_screenshot_metrics.py) — Zero-dependency offline PNG pixel analyzer checking Retina dimensions, Dark Mode flat-black inversion, active-vs-inactive dimming delta, and edge-crowding heuristics.
+- [`scripts/audit_composition.py`](scripts/audit_composition.py) — Zero-dependency Tier-1 static SwiftUI lead-finder emitting `Code-Observed` leads for `C1`–`C8` (default-open `.inspector`, `minWidth > 800pt`, 3-column width bloat, multiple `.borderedProminent` CTAs, cross-pane duplicated controls, boxed `TextEditor`, destructive adjacency, unprotected `Capsule()` pills, and mixed Settings tab styles) when live screenshots are unavailable.
+- [`scripts/audit_screenshot_metrics.py`](scripts/audit_screenshot_metrics.py) — Zero-dependency Tier-2 offline PNG pixel analyzer checking Retina dimensions, Dark Mode flat-black inversion, active-vs-inactive dimming delta, and edge-crowding heuristics.
 
 ---
 
@@ -51,9 +52,13 @@ Read [`references/composition-antipatterns.md`](references/composition-antipatte
 | **C7** | **Reflow & Density Resilience** | Badges, pills, and buttons never wrap letter-by-letter (`E/r/r/o/r`) or truncate into illegible stubs (`Un..., Co...`) at default or half-tile widths; scrollbars never collide with content rows. |
 | **C8** | **Design Language Coherence** | Every visible control honors the declared design language (`DESIGN.md`, macOS HIG, Lustrous) without mixing foreign platform idioms (e.g., iOS mobile tab bars or web pill soups inside a desktop workspace). |
 
-### Step 3: Run Tier-2 Pixel Sanity & Tier-3 Visual Critique
+### Step 3: Run Tier-1 Static Leads, Tier-2 Pixel Sanity & Tier-3 Visual Critique
 
-1. **If rendered screenshots are available**, run the offline pixel sanity script first:
+1. **Always run Tier-1 static composition lead-finding on source code first** (works even in headless CI without Screen Recording / AX TCC):
+   ```bash
+   python3 scripts/audit_composition.py <project_dir> --format text
+   ```
+2. **If rendered screenshots are available**, run the Tier-2 offline pixel sanity script:
    ```bash
    python3 scripts/audit_screenshot_metrics.py \
      --light <01_default_light.png> \
@@ -61,8 +66,8 @@ Read [`references/composition-antipatterns.md`](references/composition-antipatte
      --inactive <03_inactive_window.png>
    ```
    Review `dark_pure_black_ratio` (flag if flat pure-black `#000000` dominates content), `inactive_dimming_mae` (flag if `0.0` when testing active vs. inactive desktop windows), and `dimensions_px`.
-2. **If performing multimodal visual inspection**, evaluate rendered PNGs **strictly from visible pixels** — cite concrete observable evidence (exact truncated string, overlapping label, clipped row, squeezed column width) rather than abstract praise. For head-to-head A/B comparisons, evaluate both `(Left, Right)` and swapped `(Right, Left)` orders and treat inconsistent flips as Ties.
-3. **If no screenshots exist**, inspect layout code (`NavigationSplitView`, inspector default booleans, grid tracks, CSS flex/grid widths, `DESIGN.md` tokens) and explicitly mark pixel-dependent checks as **`Not Checked (No Rendered Captures)`**.
+3. **If performing multimodal visual inspection (Tier-3)**, evaluate rendered PNGs **strictly from visible pixels** — cite concrete observable evidence (exact truncated string, overlapping label, clipped row, squeezed column width) rather than abstract praise. For head-to-head A/B comparisons, evaluate both `(Left, Right)` and swapped `(Right, Left)` orders and treat inconsistent flips as Ties.
+4. **If no screenshots exist**, pair `audit_composition.py` `Code-Observed` leads with manual layout inspection and explicitly mark pixel-dependent checks as **`Not Checked (No Rendered Captures)`**.
 
 ### Step 4: Report Format & Epistemic Discipline
 
