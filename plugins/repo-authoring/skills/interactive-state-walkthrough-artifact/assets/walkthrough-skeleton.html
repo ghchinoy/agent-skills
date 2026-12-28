@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Interactive State Walkthrough — Template</title>
+  <style>
+    :root {
+      --bg: #f6f6f0;
+      --surface: #ffffff;
+      --surface-soft: #e9ece4;
+      --ink: #142e37;
+      --ink-muted: #4b6169;
+      --border: #d5dcd3;
+      --nav-bg: #142e37;
+      --nav-ink: #d5e6ea;
+      --accent: #006d63;
+      --accent-soft: #c2f3dc;
+      --accent-ink: #0f2d2a;
+      --shadow: 0 2px 10px rgba(20, 46, 55, 0.06);
+      --radius: 10px;
+      --font-serif: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1519;
+        --surface: #162027;
+        --surface-soft: #1e2c36;
+        --ink: #e7eff2;
+        --ink-muted: #9ab0b8;
+        --border: #2a3b45;
+        --nav-bg: #0a1014;
+        --nav-ink: #bfd4dc;
+        --accent: #2bb5a4;
+        --accent-soft: #17453e;
+        --accent-ink: #d9fff0;
+        --shadow: 0 2px 14px rgba(0, 0, 0, 0.32);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; }
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.55;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .wrap {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* ── Masthead ── */
+    header.masthead {
+      padding: 36px 0 22px;
+    }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 10px;
+    }
+    header.masthead h1 {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: clamp(2rem, 4vw, 3.2rem);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      margin: 0 0 12px;
+    }
+    header.masthead p.lead {
+      max-width: 68ch;
+      margin: 0 0 14px;
+      color: var(--ink-muted);
+      font-size: 1.04rem;
+    }
+    .masthead-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      font-size: 0.92rem;
+    }
+    .masthead-links a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    /* ── Sticky Step Navigation ── */
+    .step-nav-shell {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      padding: 12px 0;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(8px);
+    }
+    nav.step-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 10px;
+      background: var(--nav-bg);
+      overflow-x: auto;
+      scrollbar-width: none;
+      scroll-snap-type: x proximity;
+    }
+    nav.step-nav::-webkit-scrollbar { display: none; }
+    nav.step-nav a {
+      flex: 1 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 14px;
+      border-radius: 7px;
+      color: var(--nav-ink);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+      white-space: nowrap;
+      scroll-snap-align: center;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    nav.step-nav a:hover { background: rgba(255, 255, 255, 0.08); }
+    nav.step-nav a .num {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      opacity: 0.78;
+    }
+    nav.step-nav a[aria-current="step"] {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-weight: 600;
+    }
+    nav.step-nav a[aria-current="step"] .num { opacity: 0.95; }
+
+    /* ── Split-Stage Sections (27% / 73%) ── */
+    main { padding-bottom: 72px; }
+    section.step {
+      display: grid;
+      grid-template-columns: minmax(250px, 27%) minmax(0, 73%);
+      gap: 36px;
+      align-items: start;
+      padding: 40px 0 54px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 84px;
+    }
+    section.step:last-of-type { border-bottom: none; }
+
+    .step-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    .step-copy h2 {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: clamp(1.55rem, 2.5vw, 2.15rem);
+      line-height: 1.15;
+      margin: 0 0 14px;
+    }
+    .step-copy, .stage { min-width: 0; }
+    .step-copy code { overflow-wrap: anywhere; }
+    .step-copy p {
+      margin: 0 0 18px;
+      color: var(--ink);
+    }
+    aside.notice {
+      border-left: 3px solid var(--accent);
+      padding: 2px 0 2px 14px;
+      margin-top: 18px;
+    }
+    aside.notice .notice-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    aside.notice p {
+      margin: 0;
+      font-size: 0.93rem;
+      color: var(--ink-muted);
+    }
+
+    /* ── Stage & Segmented View Switcher ── */
+    .stage-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .stage-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .stage-tabs button {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 7px 14px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    .stage-tabs button:hover { border-color: var(--border); }
+    .stage-tabs button[aria-pressed="true"] {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    button.enlarge-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 8px;
+      border-radius: 6px;
+    }
+    button.enlarge-btn:hover { background: var(--surface-soft); }
+    button.enlarge-btn[hidden] { display: none; }
+
+    figure.frame {
+      margin: 0;
+    }
+    figure.frame[hidden] { display: none; }
+
+    .frame-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .frame-box img {
+      display: block;
+      width: 100%;
+      height: auto;
+      cursor: zoom-in;
+    }
+    .frame-box svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .frame-panel {
+      padding: 20px 22px;
+    }
+    figure.frame figcaption {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+    }
+
+    /* ── Multimodal Stage Helpers (Audio, KPIs, Compact Delta Table) ── */
+    .audio-controls {
+      padding: 14px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: color-mix(in srgb, var(--surface) 92%, var(--surface-soft));
+    }
+    .audio-controls audio { width: 100%; height: 38px; }
+    .jump-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .jump-chips .chip-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin-right: 4px;
+    }
+    .jump-chips button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .jump-chips button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi-card {
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+    }
+    .kpi-card .k {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    .kpi-card .v {
+      font-family: var(--font-serif);
+      font-size: 1.55rem;
+      line-height: 1.15;
+      margin: 6px 0 4px;
+      color: var(--ink);
+    }
+    .kpi-card .s { font-size: 0.82rem; color: var(--accent); }
+
+    table.delta-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+    }
+    table.delta-table th,
+    table.delta-table td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    table.delta-table th {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    table.delta-table td.num,
+    table.delta-table th.num { text-align: right; font-family: var(--font-mono); }
+    table.delta-table tr.best td { font-weight: 600; color: var(--accent); }
+
+    /* ── Native Dialog Lightbox ── */
+    dialog.lightbox {
+      width: min(96vw, 1380px);
+      max-height: 94dvh;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+    }
+    dialog.lightbox::backdrop {
+      background: rgba(10, 18, 22, 0.78);
+      backdrop-filter: blur(4px);
+    }
+    .lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+    .lightbox-actions { display: flex; gap: 8px; }
+    .lightbox-actions button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--ink);
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .lightbox-body {
+      padding: 14px;
+      max-height: calc(94dvh - 104px);
+      overflow: auto;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .lightbox-body img,
+    .lightbox-body svg {
+      max-width: 100%;
+      max-height: calc(94dvh - 134px);
+      width: auto;
+      height: auto;
+    }
+    .lightbox-cap {
+      padding: 10px 16px 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+    }
+
+    footer.doc-footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 0 48px;
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+    }
+
+    @media (max-width: 860px) {
+      .wrap { padding: 0 16px; }
+      section.step {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+        padding: 28px 0 36px;
+      }
+    }
+    @media (max-width: 680px) {
+      nav.step-nav a .num { display: none; }
+      nav.step-nav a { padding: 8px 11px; font-size: 0.84rem; }
+    }
+
+    @media print {
+      .step-nav-shell, .stage-bar, dialog.lightbox, .jump-chips { display: none !important; }
+      section.step {
+        grid-template-columns: 1fr;
+        break-after: page;
+        border-bottom: none;
+        padding: 16px 0;
+      }
+      figure.frame[hidden] { display: block !important; margin-top: 18px; }
+      figure.frame { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="masthead">
+      <div class="eyebrow">PROJECT / WALKTHROUGH · YYYY-MM-DD · v1.0</div>
+      <h1>Title of the Interactive Walkthrough</h1>
+      <p class="lead">One or two concise sentences introducing the progression. Switch tabs above each stage to compare states, or select Enlarge to inspect full detail.</p>
+      <div class="masthead-links">
+        <a href="#step-1">Start walkthrough</a>
+      </div>
+    </header>
+  </div>
+
+  <div class="step-nav-shell">
+    <div class="wrap">
+      <nav class="step-nav" aria-label="Walkthrough steps">
+        <a href="#step-1" aria-current="step"><span class="num">01</span><span>Step One</span></a>
+        <a href="#step-2"><span class="num">02</span><span>Step Two</span></a>
+      </nav>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <section class="step" id="step-1">
+      <article class="step-copy">
+        <div class="step-eyebrow">01 / 02 · STEP ONE</div>
+        <h2>Replace with concise step title</h2>
+        <p>Write 2 to 3 crisp sentences in active voice describing what happens at this state and what changes between the tabs on the right.</p>
+        <aside class="notice">
+          <div class="notice-label">WHAT TO NOTICE</div>
+          <p>Point directly to the visual or acoustic proof in the active frame.</p>
+        </aside>
+      </article>
+
+      <div class="stage" data-stage>
+        <div class="stage-bar">
+          <div class="stage-tabs" role="group" aria-label="Step 1 views">
+            <button type="button" aria-pressed="true" aria-controls="fig-1-a">Primary View</button>
+            <button type="button" aria-pressed="false" aria-controls="fig-1-b">Delta View</button>
+          </div>
+          <button type="button" class="enlarge-btn" data-enlarge>⤢ Enlarge</button>
+        </div>
+
+        <figure class="frame" id="fig-1-a">
+          <div class="frame-box frame-panel">
+            <p>Replace this placeholder with an <code>&lt;img&gt;</code>, inline <code>&lt;svg&gt;</code>, or <code>.audio-controls</code> waveform panel.</p>
+          </div>
+          <figcaption>Concise single-line caption stating the observed evidence.</figcaption>
+        </figure>
+
+        <figure class="frame" id="fig-1-b" hidden>
+          <div class="frame-box frame-panel">
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <div class="k">Metric A</div>
+                <div class="v">1,198 ms</div>
+                <div class="s">Baseline delta</div>
+              </div>
+            </div>
+          </div>
+          <figcaption>Compact empirical delta summary for Step 1.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="step" id="step-2">
+      <article class="step-copy">
+        <div class="step-eyebrow">02 / 02 · STEP TWO</div>
+        <h2>Second state progression</h2>
+        <p>Keep each left-column narrative concise so the stage remains visually balanced on desktop and scannable on mobile.</p>
+        <aside class="notice">
+          <div class="notice-label">WHAT TO NOTICE</div>
+          <p>Highlight the concrete outcome verified by this step.</p>
+        </aside>
+      </article>
+
+      <div class="stage" data-stage>
+        <div class="stage-bar">
+          <div class="stage-tabs" role="group" aria-label="Step 2 views">
+            <button type="button" aria-pressed="true" aria-controls="fig-2-a">Result</button>
+          </div>
+          <button type="button" class="enlarge-btn" data-enlarge>⤢ Enlarge</button>
+        </div>
+
+        <figure class="frame" id="fig-2-a">
+          <div class="frame-box frame-panel">
+            <p>Second step evidence panel.</p>
+          </div>
+          <figcaption>Single-line caption for Step 2.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <footer class="doc-footer">
+      Generated with zero external dependencies. Print to PDF to expand all tabbed frames automatically.
+    </footer>
+  </main>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Enlarged frame viewer">
+    <div class="lightbox-bar">
+      <strong id="lbTitle">Frame</strong>
+      <div class="lightbox-actions">
+        <button type="button" id="lbPrev" aria-label="Previous frame">← Prev</button>
+        <button type="button" id="lbNext" aria-label="Next frame">Next →</button>
+        <button type="button" id="lbClose" aria-label="Close lightbox">Close</button>
+      </div>
+    </div>
+    <div class="lightbox-body" id="lbBody"></div>
+    <div class="lightbox-cap" id="lbCap"></div>
+  </dialog>
+
+  <script>
+    (() => {
+      const stages = Array.from(document.querySelectorAll('[data-stage]'));
+      const navLinks = Array.from(document.querySelectorAll('nav.step-nav a[href^="#"]'));
+      const sections = navLinks
+        .map((a) => document.getElementById(a.getAttribute('href').slice(1)))
+        .filter(Boolean);
+
+      function canZoom(fig) {
+        return Boolean(fig && (fig.querySelector('img') || fig.querySelector('svg')));
+      }
+
+      function activateTab(stage, targetId) {
+        const tabs = Array.from(stage.querySelectorAll('.stage-tabs button[aria-controls]'));
+        const frames = Array.from(stage.querySelectorAll('figure.frame'));
+        const enlargeBtn = stage.querySelector('[data-enlarge]');
+        let activeFig = null;
+        tabs.forEach((btn) => {
+          const active = btn.getAttribute('aria-controls') === targetId;
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        frames.forEach((fig) => {
+          const active = fig.id === targetId;
+          fig.hidden = !active;
+          if (active) activeFig = fig;
+        });
+        if (enlargeBtn) enlargeBtn.hidden = !canZoom(activeFig);
+      }
+
+      // Lightbox state
+      const lb = document.getElementById('lightbox');
+      const lbTitle = document.getElementById('lbTitle');
+      const lbBody = document.getElementById('lbBody');
+      const lbCap = document.getElementById('lbCap');
+      const lbPrev = document.getElementById('lbPrev');
+      const lbNext = document.getElementById('lbNext');
+      const lbClose = document.getElementById('lbClose');
+      let lbFrames = [];
+      let lbIdx = 0;
+
+      function renderLightbox() {
+        const fig = lbFrames[lbIdx];
+        if (!fig) return;
+        lbBody.replaceChildren();
+        const img = fig.querySelector('img');
+        const svg = fig.querySelector('svg');
+        if (img) {
+          const clone = document.createElement('img');
+          clone.src = img.currentSrc || img.src;
+          clone.alt = img.alt || '';
+          lbBody.append(clone);
+        } else if (svg) {
+          lbBody.append(svg.cloneNode(true));
+        }
+        const stage = fig.closest('[data-stage]');
+        const tabBtn = stage?.querySelector(`.stage-tabs button[aria-controls="${fig.id}"]`);
+        lbTitle.textContent = `${tabBtn ? tabBtn.textContent.trim() : fig.id} (${lbIdx + 1}/${lbFrames.length})`;
+        lbCap.textContent = fig.querySelector('figcaption')?.textContent?.trim() || '';
+        lbPrev.hidden = lbFrames.length <= 1;
+        lbNext.hidden = lbFrames.length <= 1;
+      }
+
+      function openLightbox(stage) {
+        const zoomable = Array.from(stage.querySelectorAll('figure.frame')).filter(canZoom);
+        if (zoomable.length === 0) return;
+        const current = stage.querySelector('figure.frame:not([hidden])');
+        lbFrames = zoomable;
+        lbIdx = Math.max(0, zoomable.indexOf(current));
+        renderLightbox();
+        lb.showModal();
+      }
+
+      lbPrev?.addEventListener('click', () => {
+        if (!lbFrames.length) return;
+        lbIdx = (lbIdx - 1 + lbFrames.length) % lbFrames.length;
+        renderLightbox();
+      });
+      lbNext?.addEventListener('click', () => {
+        if (!lbFrames.length) return;
+        lbIdx = (lbIdx + 1) % lbFrames.length;
+        renderLightbox();
+      });
+      lbClose?.addEventListener('click', () => lb.close());
+      lb?.addEventListener('click', (e) => {
+        if (e.target === lb) lb.close();
+      });
+      lb?.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' && lbFrames.length > 1) {
+          e.preventDefault();
+          lbPrev.click();
+        } else if (e.key === 'ArrowRight' && lbFrames.length > 1) {
+          e.preventDefault();
+          lbNext.click();
+        }
+      });
+
+      // Wire stages, keyboard arrow tab navigation, audio jump chips, and zoom
+      stages.forEach((stage) => {
+        const tabs = Array.from(stage.querySelectorAll('.stage-tabs button[aria-controls]'));
+        tabs.forEach((btn, idx) => {
+          btn.addEventListener('click', () => {
+            activateTab(stage, btn.getAttribute('aria-controls'));
+          });
+          btn.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+              e.preventDefault();
+              let next = idx;
+              if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+              else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+              else if (e.key === 'Home') next = 0;
+              else if (e.key === 'End') next = tabs.length - 1;
+              tabs[next].focus();
+              activateTab(stage, tabs[next].getAttribute('aria-controls'));
+            }
+          });
+        });
+
+        const initial = tabs.find((b) => b.getAttribute('aria-pressed') === 'true') || tabs[0];
+        if (initial) activateTab(stage, initial.getAttribute('aria-controls'));
+
+        stage.querySelector('[data-enlarge]')?.addEventListener('click', () => openLightbox(stage));
+        stage.querySelectorAll('figure.frame img').forEach((img) => {
+          img.addEventListener('click', () => openLightbox(stage));
+        });
+
+        stage.querySelectorAll('button[data-seek]').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            const fig = chip.closest('figure.frame');
+            const audio = fig?.querySelector('audio');
+            if (!audio) return;
+            audio.currentTime = Number(chip.getAttribute('data-seek') || '0');
+            audio.play().catch(() => {});
+          });
+        });
+      });
+
+      // Smooth WebView-safe nav click + scroll spy
+      function setActiveNav(id) {
+        navLinks.forEach((a) => {
+          const match = a.getAttribute('href') === '#' + id;
+          if (match) {
+            a.setAttribute('aria-current', 'step');
+            a.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
+          } else {
+            a.removeAttribute('aria-current');
+          }
+        });
+      }
+
+      navLinks.forEach((a) => {
+        a.addEventListener('click', (e) => {
+          const id = a.getAttribute('href').slice(1);
+          const target = document.getElementById(id);
+          if (!target) return;
+          e.preventDefault();
+          history.replaceState(null, '', '#' + id);
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          setActiveNav(id);
+        });
+      });
+
+      if ('IntersectionObserver' in window && sections.length > 0) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            const visible = entries
+              .filter((e) => e.isIntersecting)
+              .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+            if (visible[0]?.target?.id) setActiveNav(visible[0].target.id);
+          },
+          { rootMargin: '-18% 0px -65% 0px', threshold: 0.01 },
+        );
+        sections.forEach((s) => io.observe(s));
+      }
+
+      // Fragment deep-link into hidden sub-frames (e.g. #fig-1-b)
+      function syncHash() {
+        const id = decodeURIComponent(location.hash.replace(/^#/, ''));
+        if (!id) return;
+        const el = document.getElementById(id);
+        if (!el) return;
+        const fig = el.matches('figure.frame') ? el : el.closest('figure.frame');
+        if (fig) {
+          const stage = fig.closest('[data-stage]');
+          if (stage) activateTab(stage, fig.id);
+          const step = fig.closest('section.step');
+          if (step?.id) setActiveNav(step.id);
+          (step || fig).scrollIntoView({ behavior: 'auto', block: 'start' });
+        } else if (el.matches('section.step')) {
+          setActiveNav(el.id);
+        }
+      }
+      window.addEventListener('hashchange', syncHash);
+      syncHash();
+    })();
+  </script>
+</body>
+</html>
