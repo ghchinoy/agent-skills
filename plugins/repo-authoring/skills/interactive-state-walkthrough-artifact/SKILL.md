@@ -1,11 +1,11 @@
 ---
 name: interactive-state-walkthrough-artifact
-description: Author zero-dependency, sticky-nav 27%/73% split-stage interactive HTML walkthroughs for sequential product trials, experiment state progressions, audio/waveform comparisons, and async executive demos. Features segmented view switchers, WHAT TO NOTICE callouts, deep-linkable sub-frames, native dialog lightbox zoom, print expansion, and dark mode. Complementary to editorial-report-artifact; use when demonstrating sequential visual or multimodal states rather than dense tables or math.
+description: Author zero-dependency, sticky-nav 27%/73% split-stage interactive HTML walkthroughs for sequential product trials, experiment state progressions, dual-channel stereo audio/waveform comparisons, and async executive demos. Features segmented view switchers, WHAT TO NOTICE callouts, live playhead and L/R playback modes, 4 selectable complementary palettes (light and dark), deep-linkable sub-frames, native dialog lightbox zoom, and print expansion. Complementary to editorial-report-artifact; use when demonstrating sequential visual or multimodal states rather than dense tables or math.
 license: Apache-2.0
 compatibility: Requires python3 and git.
 metadata:
   author: ghchinoy
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Interactive State Walkthrough Artifact (`interactive-state-walkthrough-artifact`)
@@ -25,8 +25,8 @@ Use both together for major campaigns: publish deep code and ablation tables in 
 
 ## Reference, Asset & Script Files (Progressive Disclosure)
 
-- [`assets/walkthrough-skeleton.html`](assets/walkthrough-skeleton.html) — Zero-CDN HTML5 starter with warm ivory/petrol/teal/mint tokens (plus `prefers-color-scheme: dark`), sticky scroll-spy nav, 27%/73% responsive grid, arrow-key accessible tab switcher, `#fragment` deep-linking into hidden frames, native `<dialog>` lightbox (Escape + backdrop click + Left/Right stepping), `:focus-visible`, `prefers-reduced-motion`, and `@media print` expansion.
-- [`references/design-and-brevity-rules.md`](references/design-and-brevity-rules.md) — Surface palette tokens, narrative word-count budgets, multimodal stage patterns (screenshot, inline SVG schematic, stereo `<audio>` + waveform, compact benchmark delta card), and accessibility/media rules.
+- [`assets/walkthrough-skeleton.html`](assets/walkthrough-skeleton.html) — Zero-CDN HTML5 starter with 4 selectable complementary editorial palettes (`ivory-teal`, `paper-cobalt`, `linen-terracotta`, `slate-indigo`, each with `prefers-color-scheme: dark` parity and a live masthead palette switcher), sticky scroll-spy nav, 27%/73% responsive grid, arrow-key accessible tab switcher, dual-channel stereo waveform player (live vertical tracking playhead, per-voice horizontal centerlines, click-to-seek, `Stereo / User (L) / Model (R)` playback modes, and `1x / 1.25x / 1.5x` speed), `#fragment` deep-linking, native `<dialog>` lightbox, `:focus-visible`, `prefers-reduced-motion`, and `@media print` expansion.
+- [`references/design-and-brevity-rules.md`](references/design-and-brevity-rules.md) — Four complementary surface palettes, narrative word-count budgets, multimodal stage patterns (screenshot, inline SVG schematic, stereo `<audio>` + waveform with playhead and L/R playback modes, compact benchmark delta card), and accessibility/media rules.
 - [`scripts/lint-walkthrough-artifact.py`](scripts/lint-walkthrough-artifact.py) — Post-generation verification linter checking step anchors, tab `aria-controls` wiring, `alt` + `loading="lazy"` attributes, zero external CDNs, narrative brevity, local asset resolution (`--check-assets`), uncompressed `.wav` warnings, and optional `--check-gitignored`.
 
 ---

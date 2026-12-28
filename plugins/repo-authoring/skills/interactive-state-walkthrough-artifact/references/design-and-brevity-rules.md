@@ -4,23 +4,32 @@ This reference documents the visual tokens, narrative constraints, and stage pan
 
 ---
 
-## 1. Visual Token System (Zero External Fonts / Zero CDN)
+## 1. Adjustable Complementary Palettes (Zero External Fonts / Zero CDN)
 
-The walkthrough uses a warm, calm publication palette designed for long visual scanning without glare, with automatic `prefers-color-scheme: dark` parity:
+Every walkthrough ships four curated, publication-grade color palettes selectable at author time via `<html data-theme="...">` or at reading time via the compact masthead `.palette-switcher` (persisted in `localStorage`). All four palettes pair automatically with `@media (prefers-color-scheme: dark)`:
+
+| Theme ID | Name | Canvas (`--bg`) | Ink / Nav (`--ink` / `--nav-bg`) | Accent (`--accent`) | Active Pill (`--accent-soft`) | Best Fit |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| `ivory-teal` *(default)* | Warm Ivory & Teal | `#f6f6f0` | `#142e37` | `#006d63` | `#c2f3dc` | General product & audio walkthroughs |
+| `paper-cobalt` | Crisp Paper & Cobalt | `#f7f8fb` | `#132238` | `#1d4ed8` | `#dbeafe` | Systems, Go, Cloud & API benchmarks |
+| `linen-terracotta` | Warm Linen & Terracotta | `#faf6f1` | `#261c17` | `#b44c2e` | `#fde3d3` | Editorial reports & research pairings |
+| `slate-indigo` | Cool Slate & Indigo | `#f4f5f8` | `#1b1f2a` | `#4f46e5` | `#e0e7ff` | AI/ML, Genkit, Gemini & developer tools |
+
+Default `ivory-teal` token mapping (light vs. dark):
 
 | Token | Light Mode | Dark Mode | Role |
 | :--- | :--- | :--- | :--- |
 | `--bg` | `#f6f6f0` | `#0f1519` | Page canvas (warm ivory / deep slate) |
 | `--surface` | `#ffffff` | `#162027` | Stage frame cards and secondary pill surfaces |
-| `--surface-soft` | `#eceee6` | `#1d2a33` | Inactive view-switcher buttons |
+| `--surface-soft` | `#e9ece4` | `#1e2c36` | Inactive view-switcher buttons |
 | `--ink` | `#142e37` | `#e7eff2` | Primary headings and body text (petrol slate) |
-| `--ink-muted` | `#4c6168` | `#9bb0b8` | Lead text, captions, eyebrows |
-| `--border` | `#d8ddd4` | `#2a3b45` | Hairline stage borders and section dividers |
-| `--nav-bg` | `#142e37` | `#0b1114` | Sticky step-navigation bar |
-| `--nav-ink` | `#d7e6ea` | `#c5dae0` | Inactive step-nav labels |
+| `--ink-muted` | `#4b6169` | `#9ab0b8` | Lead text, captions, eyebrows |
+| `--border` | `#d5dcd3` | `#2a3b45` | Hairline stage borders and section dividers |
+| `--nav-bg` | `#142e37` | `#0a1014` | Sticky step-navigation bar |
+| `--nav-ink` | `#d5e6ea` | `#bfd4dc` | Inactive step-nav labels |
 | `--accent` | `#006d63` | `#2bb5a4` | Active view tab, callout left border, focus rings |
 | `--accent-soft` | `#c2f3dc` | `#17453e` | Active step-nav pill fill |
-| `--accent-ink` | `#0e2c2a` | `#d6fff0` | Text inside active step-nav pill |
+| `--accent-ink` | `#0f2d2a` | `#d9fff0` | Text inside active step-nav pill |
 
 ### Typography Stack
 - **Headings (`h1`, `h2`)**: `Georgia, "Iowan Old Style", "Palatino Linotype", serif` — crisp editorial authority with zero webfont latency.
@@ -55,8 +64,9 @@ Every `<figure class="frame">` inside `[data-stage]` can host one of four zero-d
 2. **Inline Vector Architecture Schematic (`<svg viewBox="...">`)**:
    - Self-contained SVG using CSS custom properties (`var(--ink)`, `var(--accent)`, `var(--surface)`), responsive `width: 100%; height: auto`, and clean XML escaping (`&amp;`).
    - Also eligible for `⤢ Enlarge` lightbox inspection.
-3. **Stereo Audio + Waveform Panel (`.audio-panel`)**:
-   - Pairs a waveform PNG/SVG image (`alt` describing Left vs. Right channels), an HTML5 `<audio controls preload="metadata">` pointing to a compressed `.m4a`/`.mp3`, optional timestamp jump chips (`data-seek="16.5"`), and 2–3 compact KPI pills (`TTFA`, `Exec`, `Verdict`).
+3. **Dual-Channel Stereo Audio + Waveform Panel (`[data-stereo-stage]`)**:
+   - Pairs a waveform PNG/SVG image inside `.stereo-wave` with **per-voice horizontal centerlines** (`top: 25%` Left/User dashed axis, `top: 50%` channel divider, `top: 75%` Right/Model dashed axis), `L · USER` / `R · MODEL` lane badges, click-to-seek scrubbing, a hover crosshair, and a **live vertical tracking playhead** synced via `requestAnimationFrame`.
+   - Provides **channel playback mode buttons** (`Stereo (L+R)`, `User Only (L)`, `Model Only (R)`) backed by compressed mono `data-src-left` / `data-src-right` `.m4a` files (100% `file://`-safe) with automatic Web Audio `ChannelSplitterNode` fallback over HTTP/HTTPS, visual dimming of the muted channel lane, playback speed pills (`1x`, `1.25x`, `1.5x`), live `currentTime / duration` readout, and timestamp jump chips (`data-seek="16.5"`).
 4. **Compact Benchmark Delta / Receipt Panel (`.delta-grid`)**:
    - 2–4 high-contrast metric cards (big serif metric + monospace label + baseline delta) and a 3–5 row comparison table with right-aligned monospace numbers (`font-variant-numeric: tabular-nums`).
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "repo-authoring",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Repository management skills for technical writing, arXiv/Syntaxis academic preprints, editorial report artifacts, interactive state walkthrough artifacts, README generation, changelog curation, and commit recaps.",
   "author": {
     "name": "ghchinoy",
