@@ -80,3 +80,7 @@ Keep the vanilla JS controller from [`assets/walkthrough-skeleton.html`](assets/
    ```
    Pass `--check-gitignored` as well if the artifact is intended as a scratch/uncommitted bundle.
 2. Render headless Chrome screenshots at both desktop (`1440×900`) and mobile (`390×844`) viewports and visually inspect them to confirm zero horizontal overflow, clean left/right vertical balance, readable contrast, and working lightbox rendering.
+
+### Optional Temporary Preview Publishing
+
+To share a completed walkthrough externally without granting repository access, follow the sibling [`artifact-preview-publisher`](../artifact-preview-publisher/SKILL.md) skill to run a privacy/asset scrub and publish an auto-expiring Firebase Hosting preview channel (`--expires 14d`).

@@ -77,3 +77,7 @@ Before presenting the generated HTML file to the user, always run [`scripts/lint
 ```
 
 Fix any reported `[LATEX_MACRO]`, `[INLINE_MATH_$]`, `[MARKDOWN_BACKTICK]`, `[SVG_XML_ENTITY]`, `[BROKEN_ANCHOR_TARGET]`, `[TOC_MISSING_SCROLL_JS]`, or `[GIT_NOT_IGNORED]` findings until the script outputs `[PASS]`.
+
+### Optional Temporary Preview Publishing
+
+To share an interim report externally without granting repository access, follow the sibling [`artifact-preview-publisher`](../artifact-preview-publisher/SKILL.md) skill to run a privacy/asset scrub and publish an auto-expiring Firebase Hosting preview channel (`--expires 14d`).
