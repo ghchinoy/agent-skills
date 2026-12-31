@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires Node.js >= 22.23.4 to execute scripts/audit-lustrous.mjs.
 metadata:
   author: ghchinoy
-  version: "0.2.0"
+  version: "0.8.3"
 ---
 
 # Lustrous Design System Code & Accessibility Reviewer (`lustrous-reviewer`)
@@ -19,7 +19,7 @@ Audit frontend codebases, Lit 3 templates, HTML/JSX/Vue/Svelte views, and styles
   ./scripts/audit-lustrous.mjs src/
   ./scripts/audit-lustrous.mjs src/ --allow-custom-icons webhook,pipelineStep --json
   ```
-- [`references/review-checklist.md`](references/review-checklist.md) — Complete rule catalog (`CSP-01`, `TOK-01`–`TOK-03`, `ICO-01`, `A11Y-01`–`A11Y-03`, `OVR-01`–`OVR-02`, `SSR-01`) with bad/good examples and remediation steps.
+- [`references/review-checklist.md`](references/review-checklist.md) — Complete rule catalog (`CSP-01`, `TOK-01`–`TOK-03`, `ICO-01`, `A11Y-01`–`A11Y-04`, `OVR-01`–`OVR-02`, `SSR-01`) with bad/good examples and remediation steps.
 - **Companion skills:** Pair with `lustrous-lit` for idiomatic primitive composition and `lustrous-component-author` when refactoring custom `LustrousElement` classes. When Chrome's [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) is also installed, run `lustrous-reviewer` as the final design-system gate so platform patterns still satisfy `CSP-01` (zero inline `style=`), `TOK-01`–`TOK-03` (`--lustrous-*` tokens), `SSR-01`, and existing `<lustrous-*>` component preference.
 
 ---
@@ -44,8 +44,8 @@ After resolving static findings, inspect changed components against the semantic
    - Every `<lustrous-icon-button>` and `<lustrous-togglable-icon-button>` carries a descriptive `aria-label` or `aria-labelledby`.
    - Every `<lustrous-list-item>` containing an interactive control in `slot="end"` sets the `static` attribute (preventing nested interactive button/link controls).
    - Touch targets maintain `≥ 44×44px` hit bounds and custom interactive controls include `lustrousBase`, `lustrousFocusRing`, and `lustrousStateLayer`.
-4. **Overlay & Event Layering (`OVR-01`..`OVR-02`):**
-   - Composite components wrapping `<lustrous-modal>`, `<lustrous-dialog>`, `<lustrous-bottom-sheet>`, `<lustrous-popover>`, or `<lustrous-menu>` guard `lustrous-toggle` and `lustrous-close-request` handlers with `if (e.target !== e.currentTarget) return;`.
+4. **Overlay & Container Event Layering (`OVR-01`..`OVR-02`):**
+   - Listeners on container elements (`<lustrous-tabs>`, `<lustrous-sidebar>`, `<lustrous-dialog>`, `<lustrous-collapsible-card>`, `<lustrous-collapsible-container>`, `<lustrous-popover>`, `<lustrous-modal>`, `<lustrous-bottom-sheet>`, `<lustrous-side-panel>`, `<lustrous-keyboard-shortcuts-modal>`) for `lustrous-change`, `lustrous-toggle`, `lustrous-action`, and `lustrous-close-request` guard with `if (e.target !== e.currentTarget) return;`. Custom `lustrous-*` component events themselves dispatch with `{ bubbles: false, composed: false }` (since `v0.8.0`).
    - Custom `[popover]` surfaces include `[popover]:not(:popover-open) { display: none !important; }` and initialize `dismissedAt = -Infinity`.
 5. **SSR & High-Contrast Readiness (`SSR-01`):**
    - Browser globals (`window`, `document`, `ResizeObserver`, `getComputedStyle`, `showPopover`, `showModal`) never run in `constructor()`, `willUpdate()`, or `render()`.
@@ -60,5 +60,5 @@ Present findings grouped by severity with exact `file:line` locations and drop-i
 | Severity | Rule IDs | Meaning |
 | :-- | :-- | :-- |
 | **FAIL (Blocker)** | `CSP-01`, `TOK-02`, `A11Y-01`, `OVR-01`, `SSR-01` | Breaks `style-src 'self'` CSP, references a non-existent `--lustrous-*` token, omits accessible name on icon button, drops clicks at startup, or crashes `@lit-labs/ssr`. |
-| **WARN (Actionable)** | `TOK-01`, `TOK-03`, `ICO-01`, `A11Y-02`, `OVR-02` | Masks theme drift via `var()` fallbacks or raw hex colors, uses unregistered icon name, nests interactive controls without `static`, or lacks `e.target === e.currentTarget` event guard. |
+| **WARN (Actionable)** | `TOK-01`, `TOK-03`, `ICO-01`, `A11Y-02`, `A11Y-04`, `OVR-02` | Masks theme drift via `var()` fallbacks or raw hex colors, uses unregistered icon name, nests interactive controls without `static`, removes link underlines outside `<nav>`, or lacks `e.target === e.currentTarget` event guard. |
 | **PASS** | — | Zero blockers and all verified axes conform. |

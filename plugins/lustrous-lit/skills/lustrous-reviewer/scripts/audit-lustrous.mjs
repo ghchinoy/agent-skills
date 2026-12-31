@@ -238,6 +238,212 @@ function scanFile(fullPath) {
     }
   }
 
+  // Multi-line check A11Y-01 (elicitation): variant="single" with .items or without button-text/button-aria-label, or .items without explicit variant
+  for (const m of cleanContent.matchAll(/(?<!["'])<lustrous-elicitation\b([\s\S]*?)>/g)) {
+    const attrs = m[1];
+    const hasItems = /(?:\.|\b)items\s*=/.test(attrs);
+    const variantMatch = /\bvariant\s*=\s*["']([^"']+)["']/.exec(attrs);
+    const variant = variantMatch?.[1];
+    const hasDynamicVariant = /\bvariant\s*=\s*\$?\{/.test(attrs);
+    const hasSpread = /\.\.\./.test(attrs);
+    if (hasSpread) continue;
+
+    if (variant === "single" && hasItems) {
+      findings.push({
+        severity: "WARN",
+        rule: "A11Y-01",
+        file: rel,
+        line: lineAt(cleanContent, m.index),
+        message:
+          '<lustrous-elicitation variant="single"> ignores .items; set variant="binary" or "multiple" (or omit variant) to render choice cards.',
+      });
+    } else if (hasItems && !variant && !hasDynamicVariant) {
+      findings.push({
+        severity: "WARN",
+        rule: "A11Y-01",
+        file: rel,
+        line: lineAt(cleanContent, m.index),
+        message:
+          '<lustrous-elicitation> binds .items without an explicit variant attribute; set variant="binary" or "multiple" for explicit layout intent and pre-0.4.1 compatibility.',
+      });
+    }
+
+    if (variant === "single" && !/\bbutton-(?:text|aria-label)\s*=/.test(attrs)) {
+      findings.push({
+        severity: "WARN",
+        rule: "A11Y-01",
+        file: rel,
+        line: lineAt(cleanContent, m.index),
+        message:
+          '<lustrous-elicitation variant="single"> should set button-text or button-aria-label for a clear accessible button name (WCAG 2.2 SC 4.1.2).',
+      });
+    }
+  }
+
+  // Multi-line check A11Y-04: <lustrous-link ... underline="none"> inside prose containers or outside <nav>
+  for (const m of cleanContent.matchAll(/(?<!["'])<lustrous-link\b([\s\S]*?)>/g)) {
+    const attrs = m[1];
+    if (!/\bunderline\s*=\s*["']none["']/.test(attrs)) continue;
+    const before = cleanContent.slice(0, m.index);
+    const isInside = (tag) => {
+      const openRe = new RegExp(`<${tag}\\b[^>]*>`, "gi");
+      const closeRe = new RegExp(`</${tag}\\s*>`, "gi");
+      let depth = 0;
+      const tokens = [];
+      for (const o of before.matchAll(openRe)) {
+        if (!o[0].endsWith("/>")) tokens.push({ idx: o.index, delta: 1 });
+      }
+      for (const c of before.matchAll(closeRe)) tokens.push({ idx: c.index, delta: -1 });
+      tokens.sort((a, b) => a.idx - b.idx);
+      for (const t of tokens) depth = Math.max(0, depth + t.delta);
+      return depth > 0;
+    };
+    const isInsideRoleNavigation = (slice) => {
+      const navMatches = [...slice.matchAll(/<([a-zA-Z0-9-]+)\b[^>]*\brole\s*=\s*["']navigation["'][^>]*>/g)];
+      for (let idx = navMatches.length - 1; idx >= 0; idx--) {
+        const navMatch = navMatches[idx];
+        const tag = navMatch[1];
+        const afterOpen = slice.slice(navMatch.index + navMatch[0].length);
+        const openRe = new RegExp(`<${tag}\\b[^>]*>`, "gi");
+        const closeRe = new RegExp(`</${tag}\\s*>`, "gi");
+        let depth = 1;
+        const tokens = [];
+        for (const o of afterOpen.matchAll(openRe)) {
+          if (!o[0].endsWith("/>")) tokens.push({ idx: o.index, delta: 1 });
+        }
+        for (const c of afterOpen.matchAll(closeRe)) tokens.push({ idx: c.index, delta: -1 });
+        tokens.sort((a, b) => a.idx - b.idx);
+        for (const t of tokens) {
+          depth += t.delta;
+          if (depth <= 0) break;
+        }
+        if (depth > 0) return true;
+      }
+      return false;
+    };
+    const inProse = isInside("p") || isInside("lustrous-text") || isInside("lustrous-prose-text");
+    const inNav = isInside("nav") || isInsideRoleNavigation(before);
+    if (inProse || !inNav) {
+      findings.push({
+        severity: "WARN",
+        rule: "A11Y-04",
+        file: rel,
+        line: lineAt(cleanContent, m.index),
+        message: inProse
+          ? '<lustrous-link underline="none"> used inside body prose; inline links must retain underlines (use underline="always" or "hover", WCAG 2.2 SC 1.4.1 / F73).'
+          : '<lustrous-link underline="none"> used outside a <nav> landmark; reserve underline="none" for standalone navigation lists (WCAG 2.2 SC 1.4.1 / G182).',
+      });
+    }
+  }
+
+  // Multi-line check OVR-02: unguarded @lustrous-(change|toggle|action|close-request) on container elements
+  const CONTAINER_TAG_RE =
+    /(?<!["'])<(lustrous-(?:tabs|sidebar|dialog|collapsible-card|collapsible-container|popover|modal|bottom-sheet|side-panel|keyboard-shortcuts-modal))\b/g;
+
+  function readBalanced(src, openBraceIdx) {
+    let depth = 0;
+    let quote = null;
+    for (let j = openBraceIdx; j < src.length; j++) {
+      const ch = src[j];
+      if (quote) {
+        if (ch === "\\") {
+          j++;
+          continue;
+        }
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        quote = ch;
+        continue;
+      }
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) return { body: src.slice(openBraceIdx + 1, j), end: j };
+      }
+    }
+    return null;
+  }
+
+  function findOpeningTagEnd(src, fromIdx) {
+    let braceDepth = 0;
+    let quote = null;
+    for (let j = fromIdx; j < src.length; j++) {
+      const ch = src[j];
+      if (quote) {
+        if (ch === "\\") {
+          j++;
+          continue;
+        }
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        quote = ch;
+        continue;
+      }
+      if (ch === "{" && src[j - 1] === "$") {
+        braceDepth++;
+        continue;
+      }
+      if (braceDepth > 0) {
+        if (ch === "{") braceDepth++;
+        else if (ch === "}") braceDepth--;
+        continue;
+      }
+      if (ch === ">") return j;
+    }
+    return -1;
+  }
+
+  function findMethodBody(src, methodName) {
+    const escaped = methodName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const methodRe = new RegExp(
+      `(?:^|[\\s;])(?:(?:private|protected|public|readonly)\\s+)*${escaped}\\s*(?:=\\s*(?:async\\s*)?\\([^)]*\\)\\s*(?::[^=>{]+)?=>|\\([^)]*\\)\\s*(?::[^{;]+)?)\\s*\\{`,
+      "m",
+    );
+    const hit = methodRe.exec(src);
+    if (!hit) return null;
+    const braceIdx = hit.index + hit[0].length - 1;
+    return readBalanced(src, braceIdx)?.body ?? null;
+  }
+
+  if (!isPureCss) {
+    for (const tagMatch of cleanContent.matchAll(CONTAINER_TAG_RE)) {
+      const tagName = tagMatch[1];
+      const tagStart = tagMatch.index + tagMatch[0].length;
+      const tagEnd = findOpeningTagEnd(cleanContent, tagStart);
+      if (tagEnd < 0) continue;
+      const attrs = cleanContent.slice(tagStart, tagEnd);
+      const evtRe = /@(lustrous-(?:change|toggle|action|close-request))\s*=\s*\$\{/g;
+      for (const evtMatch of attrs.matchAll(evtRe)) {
+        const eventName = evtMatch[1];
+        const openBraceIdx = evtMatch.index + evtMatch[0].length - 1;
+        const balanced = readBalanced(attrs, openBraceIdx);
+        if (!balanced) continue;
+        const expr = balanced.body.trim();
+        let bodyToInspect = expr;
+        const methodRef = /^this\.([A-Za-z_$][\w$]*)$/.exec(expr);
+        if (methodRef) {
+          const resolved = findMethodBody(cleanContent, methodRef[1]);
+          if (resolved === null) continue;
+          bodyToInspect = resolved;
+        }
+        const hasGuard = /\b(?:currentTarget|localName)\b/.test(bodyToInspect);
+        if (!hasGuard) {
+          findings.push({
+            severity: "WARN",
+            rule: "OVR-02",
+            file: rel,
+            line: lineAt(cleanContent, tagStart + evtMatch.index),
+            message: `@${eventName} handler on <${tagName}> does not check e.target === e.currentTarget; guard container listeners for pre-0.8 compatibility and defense-in-depth.`,
+          });
+        }
+      }
+    }
+  }
+
   // TOK-03: raw hex colors inside Lit css`...` blocks (excluding `--lustrous-*:` theme override declarations)
   if (!isTokensSource && (ext === ".ts" || ext === ".js")) {
     for (const block of cleanContent.matchAll(/\bcss`([\s\S]*?)`/g)) {

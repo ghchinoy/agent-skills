@@ -7,7 +7,10 @@ import {
   lustrousStateLayer,
   lustrousType,
 } from "@ghchinoy/lustrous-lit/theme";
-import { renderIcon, type LustrousIconName } from "@ghchinoy/lustrous-lit/components/lustrous-icon";
+import { bolt, registerLustrousIcons } from "@ghchinoy/lustrous-lit/icons";
+import { renderIcon, type LustrousIconName } from "@ghchinoy/lustrous-lit/icons/runtime";
+
+registerLustrousIcons({ bolt });
 
 @customElement("lustrous-metric-tile")
 export class LustrousMetricTile extends LustrousElement {

@@ -1,8 +1,9 @@
 {
   "package": "@ghchinoy/lustrous-lit",
-  "version": "0.2.0",
+  "version": "0.8.3",
   "breakpoints": {
     "mobile": "(max-width: 768px)",
+    "aboveMobile": "(width > 768px)",
     "desktop": "(min-width: 769px)",
     "shellMobile": "(max-width: 959.98px)",
     "shellDesktop": "(min-width: 960px)",
@@ -61,25 +62,81 @@
       "cssProperties": []
     },
     {
+      "tag": "lustrous-background-glow",
+      "className": "LustrousBackgroundGlow",
+      "importPath": "@ghchinoy/lustrous-lit/components/lustrous-background-glow",
+      "superclass": "LustrousElement",
+      "formAssociated": false,
+      "summary": "Ambient decorative glow for zero-state and landing views, adapting automatically across light and dark Mineral Slate themes.",
+      "properties": [
+        {
+          "name": "variant",
+          "attribute": "variant",
+          "type": "LustrousBackgroundGlowVariant",
+          "default": "\"radial\"",
+          "reflects": true,
+          "description": "Geometry mode: `radial` (default), `linear`, or `masked` (two-frame SVG mask)."
+        },
+        {
+          "name": "tint",
+          "attribute": "tint",
+          "type": "LustrousBackgroundGlowTint",
+          "default": "\"accent\"",
+          "reflects": true,
+          "description": "Glow palette: `accent` (`surface-accent` / `accent`, default), `tertiary` (Mineral Teal dual-color gradient), or `neutral` (`outline-variant`)."
+        },
+        {
+          "name": "animated",
+          "attribute": "animated",
+          "type": "boolean",
+          "default": "true",
+          "reflects": true,
+          "description": "Play the 1s entrance animation. Set `animated=\"false\"` to disable."
+        }
+      ],
+      "events": [],
+      "slots": [],
+      "cssParts": [],
+      "cssProperties": []
+    },
+    {
       "tag": "lustrous-badge",
       "className": "LustrousBadge",
       "importPath": "@ghchinoy/lustrous-lit/components/lustrous-badge",
       "superclass": "LustrousElement",
       "formAssociated": false,
-      "summary": "Compact 24px pill badge supporting semantic and dual-theme categorical tones (`cobalt`, `emerald`, `amber`, `rose`, `violet`, `teal`) and an optional icon.",
+      "summary": "Compact 24px pill badge supporting `variant=\"inverse\"` (`on-surface` background / `surface` foreground for `tone=\"default\"`), `size=\"compact\"` (12px bold uppercase pill), semantic and dual-theme categorical tones (`cobalt`, `emerald`, `amber`, `rose`, `violet`, `teal`), and an optional icon.",
       "properties": [
         {
           "name": "tone",
           "attribute": "tone",
           "type": "LustrousBadgeTone",
           "default": "\"default\"",
-          "reflects": true
+          "reflects": true,
+          "description": "Semantic or categorical tone."
+        },
+        {
+          "name": "variant",
+          "attribute": "variant",
+          "type": "LustrousBadgeVariant",
+          "default": "\"default\"",
+          "reflects": true,
+          "description": "Surface variant when `tone=\"default\"` (`default` tonal surface, or high-contrast `inverse`)."
+        },
+        {
+          "name": "size",
+          "attribute": "size",
+          "type": "LustrousBadgeSize",
+          "default": "\"default\"",
+          "reflects": true,
+          "description": "Density and typography scale (`default` 24px pill, or `compact` 12px uppercase pill)."
         },
         {
           "name": "icon",
           "attribute": "icon",
           "type": "LustrousIconName | undefined",
-          "reflects": true
+          "reflects": true,
+          "description": "Optional decorative leading icon."
         }
       ],
       "events": [],
@@ -142,7 +199,13 @@
           "attribute": "heading-level",
           "type": "number",
           "default": "3",
-          "description": "ARIA heading level when `heading` is set."
+          "description": "ARIA heading level when `heading` is set and `title-as` is unset."
+        },
+        {
+          "name": "titleAs",
+          "attribute": "title-as",
+          "type": "LustrousBannerTitleAs | undefined",
+          "description": "Semantic HTML element used to render `heading`. Falls back to `<div role=\"heading\" aria-level>` when unset."
         },
         {
           "name": "description",
@@ -198,7 +261,7 @@
           "type": "LustrousBannerMediaPlacement",
           "default": "\"separate\"",
           "reflects": true,
-          "description": "Placement of leading icon or image."
+          "description": "Placement of leading icon, image, or `leading-media` slot."
         },
         {
           "name": "variant",
@@ -217,6 +280,21 @@
           "description": "Flex layout mode."
         },
         {
+          "name": "mobileLayout",
+          "attribute": "mobile-layout",
+          "type": "\"column\" | undefined",
+          "reflects": true,
+          "description": "Set to `\"column\"` to stack a row-layout banner on mobile (`<= 768px`)."
+        },
+        {
+          "name": "rowAlignment",
+          "attribute": "row-alignment",
+          "type": "LustrousBannerRowAlignment",
+          "default": "\"center\"",
+          "reflects": true,
+          "description": "Vertical alignment of content, actions, and close button in row layout (`center` or `edges`)."
+        },
+        {
           "name": "primaryAction",
           "attribute": "primary-action",
           "type": "string",
@@ -229,6 +307,33 @@
           "type": "string",
           "default": "\"\"",
           "description": "Secondary action button label."
+        },
+        {
+          "name": "primaryActionVariant",
+          "attribute": "primary-action-variant",
+          "type": "LustrousButtonVariant | undefined",
+          "description": "Button variant override for the primary action (defaults to `tonal` on `overlay` and `bright` on colored/inline variants)."
+        },
+        {
+          "name": "secondaryActionVariant",
+          "attribute": "secondary-action-variant",
+          "type": "LustrousButtonVariant",
+          "default": "\"on-surface\"",
+          "description": "Button variant for the secondary action."
+        },
+        {
+          "name": "primaryActionDescription",
+          "attribute": "primary-action-description",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Accessible description for the primary action button, forwarded via `aria-description` onto `<lustrous-button>`."
+        },
+        {
+          "name": "secondaryActionDescription",
+          "attribute": "secondary-action-description",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Accessible description for the secondary action button, forwarded via `aria-description` onto `<lustrous-button>`."
         },
         {
           "name": "clickable",
@@ -274,6 +379,10 @@
         {
           "name": "",
           "description": "Extra content rendered beneath the description."
+        },
+        {
+          "name": "leading-media",
+          "description": "Custom leading media (takes precedence over `image-url` and `icon`). Avoid nesting interactive elements when `clickable` is set."
         }
       ],
       "cssParts": [
@@ -323,10 +432,24 @@
         {
           "name": "bodyScrim",
           "attribute": "body-scrim",
-          "type": "LustrousScrollableBoxScrim",
+          "type": "LustrousScrollableBoxScrim | \"true\" | \"false\"",
           "default": "\"both\"",
           "reflects": true,
           "description": "Edge scrim fade applied to `<lustrous-scrollable-box>` when `scrollable` is true."
+        },
+        {
+          "name": "expandLabel",
+          "attribute": "expand-label",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Accessible label for the handle toggle button when collapsed (defaults to `getLustrousLabels().expandSheet`)."
+        },
+        {
+          "name": "collapseLabel",
+          "attribute": "collapse-label",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Accessible label for the handle toggle button when expanded (defaults to `getLustrousLabels().collapseSheet`)."
         }
       ],
       "events": [],
@@ -347,7 +470,7 @@
         },
         {
           "name": "handle",
-          "description": "The drag handle area."
+          "description": "The accessible drag/toggle handle button."
         },
         {
           "name": "header",
@@ -558,6 +681,13 @@
           "attribute": "shadow",
           "type": "\"\" | \"1\" | \"2\" | undefined",
           "reflects": true
+        },
+        {
+          "name": "focusRing",
+          "attribute": "focus-ring",
+          "type": "LustrousFocusRingValue | undefined",
+          "reflects": true,
+          "description": "Attribute `focus-ring`: `:focus-visible` ring backed by `--lustrous-focus-ring-width`, `--lustrous-focus-ring-offset`, and `--lustrous-focus-ring-inset-offset`. Off unless set; `true` / `\"\"` / `\"outset\"` draws an outset ring, `\"inset\"` draws flush inside the border box, and `\"false\"` suppresses the focus ring."
         },
         {
           "name": "cursor",
@@ -862,6 +992,14 @@
           "reflects": true
         },
         {
+          "name": "filled",
+          "attribute": "filled",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Forwarded to the underlying `chevronDown` icon renderer (falls back to the stroked chevron path)."
+        },
+        {
           "name": "tone",
           "attribute": "tone",
           "type": "LustrousIconTone | undefined",
@@ -1146,13 +1284,15 @@
           "name": "heading",
           "attribute": "heading",
           "type": "string",
-          "default": "\"\""
+          "default": "\"\"",
+          "description": "Optional dialog heading (also used as the accessible name when set)."
         },
         {
           "name": "label",
           "attribute": "label",
           "type": "string",
-          "default": "\"\""
+          "default": "\"\"",
+          "description": "Optional fallback accessible label when `heading` is omitted."
         },
         {
           "name": "size",
@@ -1186,6 +1326,20 @@
           "default": "false"
         },
         {
+          "name": "primaryAriaDisabled",
+          "attribute": "primary-aria-disabled",
+          "type": "boolean",
+          "default": "false",
+          "description": "Marks the primary action button `aria-disabled=\"true\"` (visually disabled while staying focusable and emitting observable click events)."
+        },
+        {
+          "name": "secondaryAriaDisabled",
+          "attribute": "secondary-aria-disabled",
+          "type": "boolean",
+          "default": "false",
+          "description": "Marks the secondary action button `aria-disabled=\"true\"` (visually disabled while staying focusable and emitting observable click events)."
+        },
+        {
           "name": "dismissible",
           "attribute": "dismissible",
           "type": "boolean",
@@ -1209,6 +1363,14 @@
           "type": "(e: MouseEvent) => void | undefined"
         },
         {
+          "name": "dialogRole",
+          "attribute": "dialog-role",
+          "type": "LustrousDialogRole",
+          "default": "\"dialog\"",
+          "reflects": true,
+          "description": "ARIA role placed on the inner `<dialog>` (modal) or inline card (named `dialog-role` to avoid shadowing `HTMLElement.role`)."
+        },
+        {
           "name": "modal",
           "attribute": "modal",
           "type": "boolean",
@@ -1229,7 +1391,7 @@
           "type": "boolean",
           "default": "false",
           "reflects": true,
-          "description": "Blurs the modal backdrop scrim (`backdrop-filter: blur`)."
+          "description": "Blurs the modal backdrop scrim (`backdrop-filter: blur`); automatically disabled under `prefers-reduced-transparency: reduce`."
         },
         {
           "name": "focusHeading",
@@ -1241,7 +1403,13 @@
         },
         {
           "name": "returnFocus",
-          "type": "HTMLElement | null | undefined"
+          "type": "LustrousModalFinalFocus | undefined",
+          "description": "With `modal`: element, boolean, or resolver focused on close (forwarded to the inner modal/bottom-sheet; property only)."
+        },
+        {
+          "name": "finalFocus",
+          "type": "LustrousModalFinalFocus | undefined",
+          "description": "Alias for `returnFocus`. Property only."
         },
         {
           "name": "initialFocus",
@@ -1262,6 +1430,11 @@
       ],
       "events": [
         {
+          "name": "lustrous-open-change-complete",
+          "type": "CustomEvent",
+          "description": "`CustomEvent<{ open: boolean }>` after modal enter or exit transitions settle."
+        },
+        {
           "name": "lustrous-toggle",
           "type": "CustomEvent",
           "description": "`CustomEvent<{ open: boolean }>` when `modal` opens or closes."
@@ -1279,6 +1452,14 @@
         {
           "name": "",
           "description": "Dialog body content."
+        },
+        {
+          "name": "header-banner",
+          "description": "Optional visual lockup or banner rendered above the `<h2>` title row so image `alt` text stays outside `<h2>`'s accessible name."
+        },
+        {
+          "name": "heading",
+          "description": "Optional rich or prose heading content isolated inside `<lustrous-prose-direction-scope>`."
         },
         {
           "name": "actions",
@@ -1299,6 +1480,10 @@
           "description": "The inner scroll wrapper around heading, body, and actions."
         },
         {
+          "name": "header-banner",
+          "description": "The optional banner container rendered above the title row."
+        },
+        {
           "name": "heading",
           "description": "The `<h2>` heading element."
         },
@@ -1313,6 +1498,95 @@
         {
           "name": "actions",
           "description": "The action row container."
+        },
+        {
+          "name": "drawer",
+          "description": "The mobile bottom-sheet drawer content wrapper (`mobile-drawer`)."
+        }
+      ],
+      "cssProperties": []
+    },
+    {
+      "tag": "lustrous-elicitation",
+      "className": "LustrousElicitation",
+      "importPath": "@ghchinoy/lustrous-lit/components/lustrous-elicitation",
+      "superclass": "LustrousElement",
+      "formAssociated": false,
+      "summary": "Suggestion prompts and choice cards with an optional `headline-small` heading:",
+      "properties": [
+        {
+          "name": "variant",
+          "attribute": "variant",
+          "type": "LustrousElicitationVariant | undefined",
+          "reflects": true,
+          "description": "Layout mode: `\"single\"`, `\"binary\"`, or `\"multiple\"`. When omitted, infers `\"binary\"` (2 items) or `\"multiple\"` (1 or 3+ items) if `.items` is populated, and falls back to `\"single\"` when `.items` is empty."
+        },
+        {
+          "name": "heading",
+          "attribute": "heading",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Prompt question or statement (rendered as `<h2>`–`<h6>` controlled by `heading-level`)."
+        },
+        {
+          "name": "headingLevel",
+          "attribute": "heading-level",
+          "type": "LustrousElicitationHeadingLevel",
+          "default": "3",
+          "description": "Semantic heading level (`2`–`6`) for `heading`."
+        },
+        {
+          "name": "items",
+          "type": "LustrousElicitationItem[]",
+          "default": "[]",
+          "description": "Choice cards for `binary` and `multiple` (property only)."
+        },
+        {
+          "name": "buttonText",
+          "attribute": "button-text",
+          "type": "string",
+          "default": "\"\"",
+          "description": "`single` button visible label."
+        },
+        {
+          "name": "buttonAriaLabel",
+          "attribute": "button-aria-label",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Explicit accessible `aria-label` for the `single` button (especially when `button-text` is empty)."
+        },
+        {
+          "name": "buttonIcon",
+          "attribute": "button-icon",
+          "type": "LustrousIconName",
+          "default": "\"arrowForward\"",
+          "description": "`single` button icon."
+        },
+        {
+          "name": "itemIcon",
+          "attribute": "item-icon",
+          "type": "LustrousIconName",
+          "default": "\"arrowForward\"",
+          "description": "Default card icon."
+        }
+      ],
+      "events": [
+        {
+          "name": "lustrous-select",
+          "type": "CustomEvent",
+          "description": "`CustomEvent<{ index: number; item: LustrousElicitationItem }>` when a card is chosen."
+        },
+        {
+          "name": "lustrous-action",
+          "type": "CustomEvent",
+          "description": "`CustomEvent<{ action: \"primary\" }>` from the `single` button."
+        }
+      ],
+      "slots": [],
+      "cssParts": [
+        {
+          "name": "card",
+          "description": "Each choice card."
         }
       ],
       "cssProperties": []
@@ -1609,6 +1883,14 @@
           "reflects": true
         },
         {
+          "name": "filled",
+          "attribute": "filled",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Render the filled SVG override when available in `LUSTROUS_FILLED_ICON_NAMES`; unmapped icons fall back to stroked paths."
+        },
+        {
           "name": "label",
           "attribute": "label",
           "type": "string",
@@ -1657,6 +1939,14 @@
           "reflects": true
         },
         {
+          "name": "iconFilled",
+          "attribute": "icon-filled",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Render the icon filled when a filled glyph variant exists; unmapped icons fall back to stroked paths."
+        },
+        {
           "name": "muted",
           "attribute": "muted",
           "type": "boolean",
@@ -1669,6 +1959,13 @@
           "type": "boolean",
           "default": "false",
           "reflects": true
+        },
+        {
+          "name": "badgeLabel",
+          "attribute": "badge-label",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Accessible description exposed via `aria-describedby` when `badge` is set (defaults to `getLustrousLabels().unreadNotification`)."
         }
       ],
       "events": [],
@@ -1884,6 +2181,11 @@
       ],
       "events": [
         {
+          "name": "lustrous-open-change-complete",
+          "type": "CustomEvent",
+          "description": "`CustomEvent<{ open: boolean }>` after the enter or exit transition settles."
+        },
+        {
           "name": "lustrous-toggle",
           "type": "CustomEvent",
           "description": "`CustomEvent<{ open: boolean }>` when opened or closed."
@@ -1978,7 +2280,7 @@
           "type": "LustrousLinkUnderline",
           "default": "\"always\"",
           "reflects": true,
-          "description": "Text underline behavior."
+          "description": "Text underline behavior. Use `\"always\"` (default) or `\"hover\"` for inline links in prose; reserve `\"none\"` strictly for standalone navigation lists (WCAG 2.2 SC 1.4.1 / G182)."
         },
         {
           "name": "disabled",
@@ -2014,7 +2316,16 @@
           "description": "Optional trailing external indicator wrapper."
         }
       ],
-      "cssProperties": []
+      "cssProperties": [
+        {
+          "name": "--lustrous-link-underline-color",
+          "description": "Underline color (default `currentColor`)."
+        },
+        {
+          "name": "--lustrous-link-underline-thickness",
+          "description": "Underline thickness (default `0.08em`)."
+        }
+      ]
     },
     {
       "tag": "lustrous-list",
@@ -2115,6 +2426,14 @@
           "attribute": "rel",
           "type": "string | undefined",
           "reflects": true
+        },
+        {
+          "name": "truncate",
+          "attribute": "truncate",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Opts into single-line ellipsis truncation on wide viewports (always wraps on mobile viewports)."
         }
       ],
       "events": [],
@@ -2137,6 +2456,59 @@
       "cssProperties": []
     },
     {
+      "tag": "lustrous-live-region",
+      "className": "LustrousLiveRegion",
+      "importPath": "@ghchinoy/lustrous-lit/components/lustrous-live-region",
+      "superclass": "LustrousElement",
+      "formAssociated": false,
+      "summary": "Always-mounted visually hidden polite live region for screen-reader announcements.",
+      "properties": [
+        {
+          "name": "message",
+          "attribute": "message",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Text to announce. Empty or whitespace-only clears the live region immediately."
+        },
+        {
+          "name": "announcementKey",
+          "attribute": "announcement-key",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Optional key identifying a distinct announcement occurrence. Changing this key forces an empty-commit gap before re-announcing even when `message` is identical."
+        },
+        {
+          "name": "clearAfterMs",
+          "attribute": "clear-after-ms",
+          "type": "number | undefined",
+          "description": "Optional duration in milliseconds after announcing before the live region clears and fires `lustrous-clear`, so browsing screen-reader users do not later read stale text."
+        },
+        {
+          "name": "regionRole",
+          "attribute": "region-role",
+          "type": "LustrousLiveRegionRole",
+          "default": "\"\"",
+          "reflects": true,
+          "description": "Optional ARIA role (`\"status\"` for status indicators such as progress or thinking state). Named `region-role` / `regionRole` to avoid shadowing `HTMLElement.role`."
+        }
+      ],
+      "events": [
+        {
+          "name": "lustrous-clear",
+          "type": "CustomEvent",
+          "description": "`CustomEvent<void>` fired when `clear-after-ms` automatically clears the announcement so callers can clear their own message state in lockstep."
+        }
+      ],
+      "slots": [],
+      "cssParts": [
+        {
+          "name": "region",
+          "description": "The visually hidden `aria-live=\"polite\"` `<span>` element."
+        }
+      ],
+      "cssProperties": []
+    },
+    {
       "tag": "lustrous-menu",
       "className": "LustrousMenu",
       "importPath": "@ghchinoy/lustrous-lit/components/lustrous-menu",
@@ -2147,7 +2519,8 @@
         {
           "name": "items",
           "type": "LustrousMenuItem[]",
-          "default": "[]"
+          "default": "[]",
+          "description": "Menu content (property only)."
         },
         {
           "name": "open",
@@ -2161,20 +2534,52 @@
           "attribute": "side",
           "type": "FloatingSide",
           "default": "\"bottom\"",
-          "reflects": true
+          "reflects": true,
+          "description": "Placement edge relative to `.anchor` or the trigger."
         },
         {
           "name": "align",
           "attribute": "align",
           "type": "FloatingAlign",
           "default": "\"start\"",
-          "reflects": true
+          "reflects": true,
+          "description": "Cross-axis alignment."
         },
         {
           "name": "offset",
           "attribute": "offset",
           "type": "number",
-          "default": "4"
+          "default": "4",
+          "description": "Gap from the trigger, px."
+        },
+        {
+          "name": "alignOffset",
+          "attribute": "align-offset",
+          "type": "number",
+          "default": "0",
+          "reflects": true,
+          "description": "Additional offset along the alignment axis in pixels. RTL-aware: with `align=\"end\"`, negative values shift the popup outward past the inline-end edge."
+        },
+        {
+          "name": "collisionAvoidance",
+          "attribute": "collision-avoidance",
+          "type": "LustrousMenuCollisionAvoidance | undefined",
+          "default": "\"flip\"",
+          "description": "Controls how the menu popup avoids viewport edge collisions. Accepts `\"flip\"`, `\"none\"`, or a `FloatingCollisionAvoidance` object (property only)."
+        },
+        {
+          "name": "density",
+          "attribute": "density",
+          "type": "LustrousMenuDensity | undefined",
+          "reflects": true,
+          "description": "Row density for this menu and nested submenus (`\"responsive\"` | `\"compact\"`). When unset, inherits the nearest ancestor's `data-menu-density` attribute, defaulting to `\"responsive\"`."
+        },
+        {
+          "name": "surface",
+          "attribute": "surface",
+          "type": "LustrousMenuSurface | undefined",
+          "reflects": true,
+          "description": "Visual surface material for this menu and nested submenus (`\"default\"` | `\"glass\"`). When unset, inherits the nearest ancestor's `data-menu-surface` attribute, defaulting to `\"default\"`."
         },
         {
           "name": "maxHeight",
@@ -2189,38 +2594,73 @@
           "reflects": true
         },
         {
+          "name": "minWidth",
+          "attribute": "min-width",
+          "type": "number | undefined",
+          "default": "240",
+          "reflects": true,
+          "description": "Minimum width in pixels when `width=\"max-content\"` is used, bounded by available viewport width."
+        },
+        {
           "name": "anchor",
-          "type": "Element | null | undefined"
+          "type": "Element | null | undefined",
+          "description": "Element the popup is positioned against instead of the trigger. Without a slotted `trigger`, renders a detached menu."
         },
         {
           "name": "returnFocus",
-          "type": "HTMLElement | null | undefined",
-          "description": "Explicit element focused when the menu closes via item selection (overrides returning focus to the trigger)."
+          "type": "HTMLElement | boolean | null | undefined",
+          "description": "Element focused instead of the trigger when the menu closes via item selection or `hide()`. Also honored on Escape when `return-focus-on-escape` is set. On detached menus (`anchor` without a slotted `trigger`), also honored on non-item, non-Tab closes (pass `false` to skip returning focus to the anchor)."
+        },
+        {
+          "name": "returnFocusOnEscape",
+          "attribute": "return-focus-on-escape",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Also focus `returnFocus` when the menu closes on Escape. Outside clicks keep default focus behavior."
+        },
+        {
+          "name": "companionElement",
+          "type": "HTMLElement | null",
+          "default": "null",
+          "description": "Optional companion floating container (such as a reaction toolbar paired with the menu) that stays open on focus/pointer interaction and participates in trap-free `Tab` / `Shift+Tab` traversal after menu items."
+        },
+        {
+          "name": "initialFocusTarget",
+          "attribute": "initial-focus-target",
+          "type": "\"first\" | \"last\" | \"popup\"",
+          "default": "\"popup\"",
+          "reflects": true,
+          "description": "Initial focus target when opening a detached menu (`anchor` without a slotted `trigger`). Triggered menus always focus the first (or last, on `ArrowUp`) item on open."
         },
         {
           "name": "label",
           "attribute": "label",
           "type": "string",
-          "default": "\"\""
+          "default": "\"\"",
+          "description": "Accessible name of the menu panel. Defaults to the trigger's text or `aria-label`."
         },
         {
           "name": "openOnHover",
           "attribute": "open-on-hover",
           "type": "boolean",
           "default": "false",
-          "reflects": true
+          "reflects": true,
+          "description": "Also open when the pointer rests on the trigger."
         },
         {
           "name": "hoverOpenDelay",
           "attribute": "hover-open-delay",
           "type": "number",
-          "default": "100"
+          "default": "100",
+          "description": "Hover delay before opening, ms (with `open-on-hover`)."
         },
         {
           "name": "hoverCloseDelay",
           "attribute": "hover-close-delay",
           "type": "number",
-          "default": "0"
+          "default": "0",
+          "description": "Delay before a hover-opened menu closes after the pointer leaves, ms."
         }
       ],
       "events": [
@@ -2232,7 +2672,15 @@
         {
           "name": "lustrous-toggle",
           "type": "CustomEvent",
-          "description": "`CustomEvent<{ open: boolean }>` when the menu opens or closes."
+          "description": "`CustomEvent<{ open: boolean }>` after the menu opens or closes."
+        },
+        {
+          "name": "lustrous-open-change",
+          "description": "Cancelable `CustomEvent<{ open, reason, sourceEvent? }>` dispatched before `open` changes; call `preventDefault()` to veto."
+        },
+        {
+          "name": "lustrous-submenu-open-change",
+          "description": "`CustomEvent<{ id?: string; label: string; open: boolean }>` fired on interactive submenu open/close transitions."
         }
       ],
       "slots": [
@@ -2259,7 +2707,7 @@
       "importPath": "@ghchinoy/lustrous-lit/components/lustrous-modal",
       "superclass": "LustrousElement",
       "formAssociated": false,
-      "summary": "Accessible modal primitive built on native `<dialog>.showModal()`. Locks background scroll, renders in the top layer with a themed scrim, coordinates layered Escape dismissal via `ShortcutManager`, and restores focus on close.",
+      "summary": "Accessible modal primitive built on native `<dialog>.showModal()`. Locks background scroll, renders in the top layer with a themed scrim, coordinates layered Escape dismissal via `ShortcutManager`, plays enter/exit motion, and restores focus on close.",
       "properties": [
         {
           "name": "open",
@@ -2272,42 +2720,83 @@
           "name": "label",
           "attribute": "label",
           "type": "string",
-          "default": "\"\""
+          "default": "\"\"",
+          "description": "Accessible name of the dialog."
         },
         {
           "name": "padding",
           "attribute": "padding",
           "type": "LustrousPaddingValue | undefined",
-          "reflects": true
+          "default": "\"m\"",
+          "reflects": true,
+          "description": "Viewport padding around the surface (spacing token)."
+        },
+        {
+          "name": "fullScreen",
+          "attribute": "full-screen",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Edge-to-edge full-screen presentation: removes default viewport padding and switches motion to fade-only."
+        },
+        {
+          "name": "dialogRole",
+          "attribute": "dialog-role",
+          "type": "LustrousDialogRole",
+          "default": "\"dialog\"",
+          "reflects": true,
+          "description": "ARIA role placed on the inner native `<dialog>` element (named `dialog-role` to avoid shadowing `HTMLElement.role`)."
         },
         {
           "name": "scrim",
           "attribute": "scrim",
           "type": "\"default\" | \"immersive\"",
           "default": "\"default\"",
-          "reflects": true
+          "reflects": true,
+          "description": "`default` scrim, or `immersive` (near-opaque, for media)."
         },
         {
           "name": "scrimBlur",
           "attribute": "scrim-blur",
           "type": "boolean",
           "default": "false",
-          "reflects": true
+          "reflects": true,
+          "description": "Blur the page behind the scrim; automatically disabled under `prefers-reduced-transparency: reduce`."
+        },
+        {
+          "name": "keepMounted",
+          "attribute": "keep-mounted",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Keeps the modal's slotted light-DOM children mounted while hidden (`display: none`)."
         },
         {
           "name": "returnFocus",
-          "type": "HTMLElement | null | undefined"
+          "type": "LustrousModalFinalFocus | undefined",
+          "description": "Element (or resolver) focused when the modal closes. Pass `false` (or a function returning `false` or `undefined`) to suppress focus restoration. Default: the previously focused element, else the `trigger` slot's element. Property only."
+        },
+        {
+          "name": "finalFocus",
+          "type": "LustrousModalFinalFocus | undefined",
+          "description": "Alias for `returnFocus`. Property only."
         },
         {
           "name": "initialFocus",
-          "type": "HTMLElement | (() => HTMLElement | null | undefined) | null | undefined"
+          "type": "HTMLElement | (() => HTMLElement | null | undefined) | null | undefined",
+          "description": "Element (or resolver) focused when the modal opens. Takes priority over `[autofocus]` and the first focusable element. Property only."
         }
       ],
       "events": [
         {
+          "name": "lustrous-open-change-complete",
+          "type": "CustomEvent",
+          "description": "`CustomEvent<{ open: boolean }>` after the enter or exit transition settles."
+        },
+        {
           "name": "lustrous-toggle",
           "type": "CustomEvent",
-          "description": "`CustomEvent<{ open: boolean }>` after opening or closing."
+          "description": "`CustomEvent<{ open: boolean }>` when `open` transitions."
         },
         {
           "name": "lustrous-close-request",
@@ -2331,7 +2820,7 @@
         },
         {
           "name": "viewport",
-          "description": "The centering viewport container."
+          "description": "The centering viewport container (padding `m` by default, or `0` with `full-screen`)."
         }
       ],
       "cssProperties": []
@@ -2356,6 +2845,13 @@
           "attribute": "ambient-src",
           "type": "string | undefined",
           "description": "Optional custom ambient backdrop URL (defaults to `src` once loaded)."
+        },
+        {
+          "name": "crossOrigin",
+          "attribute": "cross-origin",
+          "type": "LustrousLightboxCrossOrigin | undefined",
+          "reflects": true,
+          "description": "Optional CORS mode forwarded to the stage `<img>` (and to the ambient backdrop when `ambient-src` is omitted)."
         },
         {
           "name": "loading",
@@ -2515,6 +3011,14 @@
           "attribute": "close-label",
           "type": "string",
           "default": "\"\""
+        },
+        {
+          "name": "interactive",
+          "attribute": "interactive",
+          "type": "boolean",
+          "default": "true",
+          "reflects": true,
+          "description": "Whether the panel is interactive (`role=\"dialog\"`, accepts pointer events, and manages focus). Set `interactive=\"false\"` for passive coachmarks (`pointer-events: none`, `popover=\"manual\"`, `aria-hidden=\"true\"`, non-modal, no dialog role or close button)."
         },
         {
           "name": "mobileDrawer",
@@ -2832,6 +3336,10 @@
         {
           "name": "--lustrous-text-muted",
           "description": "Secondary text color (automatically adapted by `<lustrous-box background>`)."
+        },
+        {
+          "name": "--lustrous-text-shimmer-color",
+          "description": "Highlight sweep color used when `shimmer` is active (defaults to `--lustrous-color-on-surface-variant` on default text and `--lustrous-color-on-surface` on muted or toned text)."
         }
       ]
     },
@@ -3005,7 +3513,7 @@
         {
           "name": "lustrous-change",
           "type": "CustomEvent",
-          "description": "`CustomEvent<{ value: string }>` on user selection (`bubbles: true, composed: true`)."
+          "description": "`CustomEvent<{ value: string }>` on user selection (`bubbles: false, composed: false`)."
         }
       ],
       "slots": [
@@ -3047,7 +3555,8 @@
           "attribute": "scrim",
           "type": "LustrousScrollableBoxScrim | \"true\" | \"false\"",
           "default": "\"both\"",
-          "reflects": true
+          "reflects": true,
+          "description": "Edge fade: `both` (default), `start`, `end`, `none`. `\"true\"`/`\"false\"` are accepted as `both`/`none`."
         },
         {
           "name": "scrimSize",
@@ -3058,34 +3567,73 @@
           "description": "Edge scrim fade length in pixels; scoped per viewport so nested scroll boxes do not inherit it."
         },
         {
+          "name": "mobileScrimSize",
+          "attribute": "mobile-scrim-size",
+          "type": "number | undefined",
+          "reflects": true,
+          "description": "Optional edge scrim fade length in pixels on mobile viewports (`<= 768px`)."
+        },
+        {
+          "name": "overflowEdgeThreshold",
+          "attribute": "overflow-edge-threshold",
+          "type": "number",
+          "default": "2",
+          "description": "Scroll distance threshold in pixels treated as flush with an edge."
+        },
+        {
+          "name": "scrollPaddingTop",
+          "attribute": "scroll-padding-top",
+          "type": "number | string | undefined",
+          "description": "Top `scroll-padding-top` on the inner viewport (px when numeric, or CSS length / `var(...)`)."
+        },
+        {
+          "name": "scrollPaddingBottom",
+          "attribute": "scroll-padding-bottom",
+          "type": "number | string | undefined",
+          "description": "Bottom `scroll-padding-bottom` on the inner viewport (px when numeric, or CSS length / `var(...)`)."
+        },
+        {
+          "name": "suppressStartScrim",
+          "attribute": "suppress-start-scrim",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Suppresses the top vertical edge scrim (e.g. while a sticky header is pinned at the start edge)."
+        },
+        {
           "name": "scrollbar",
           "attribute": "scrollbar",
           "type": "LustrousScrollbarVisibility",
           "default": "\"hover\"",
-          "reflects": true
+          "reflects": true,
+          "description": "Scrollbar visibility: `hover` (default), `always`, `hidden`."
         },
         {
           "name": "compact",
           "attribute": "compact",
           "type": "boolean",
           "default": "false",
-          "reflects": true
+          "reflects": true,
+          "description": "Compact scrollbar hint."
         },
         {
           "name": "label",
           "attribute": "label",
           "type": "string",
-          "default": "\"\""
+          "default": "\"\"",
+          "description": "Accessible name; when set, the viewport is a named `region`."
         },
         {
           "name": "scrollElement",
-          "type": "HTMLElement"
+          "type": "HTMLElement",
+          "description": "The element that scrolls (for `scrollTo`, `scrollTop`, etc.)."
         }
       ],
       "events": [
         {
           "name": "scroll",
-          "type": "Event"
+          "type": "Event",
+          "description": "Native-style `scroll` event re-dispatched from the viewport (not bubbling)."
         }
       ],
       "slots": [],
@@ -3168,6 +3716,31 @@
           "reflects": true
         },
         {
+          "name": "autocomplete",
+          "attribute": "autocomplete",
+          "type": "string | undefined"
+        },
+        {
+          "name": "inputmode",
+          "attribute": "inputmode",
+          "type": "string | undefined"
+        },
+        {
+          "name": "spellcheck",
+          "type": "boolean",
+          "description": "Forwarded to the inner `<input type=\"search\">` (`spellcheck=\"false\"` disables spellchecking)."
+        },
+        {
+          "name": "autocorrect",
+          "type": "boolean",
+          "description": "Forwarded to the inner `<input type=\"search\">` (`autocorrect=\"off\"` or `.autocorrect=${false}` disables system autocorrect)."
+        },
+        {
+          "name": "autocapitalize",
+          "type": "string",
+          "description": "Forwarded to the inner `<input type=\"search\">` (`\"off\" | \"none\" | \"on\" | \"sentences\" | \"words\" | \"characters\"`)."
+        },
+        {
           "name": "form",
           "type": "HTMLFormElement | null"
         }
@@ -3176,7 +3749,7 @@
         {
           "name": "lustrous-search",
           "type": "CustomEvent",
-          "description": "`CustomEvent<{ value: string }>` when Enter is pressed (`bubbles: true, composed: true`)."
+          "description": "`CustomEvent<{ value: string }>` when Enter is pressed (`bubbles: false, composed: false`)."
         },
         {
           "name": "input",
@@ -3186,7 +3759,7 @@
         {
           "name": "lustrous-clear",
           "type": "CustomEvent",
-          "description": "`CustomEvent<void>` when the built-in clear action runs (`bubbles: true, composed: true`)."
+          "description": "`CustomEvent<void>` when the built-in clear action runs (`bubbles: false, composed: false`)."
         }
       ],
       "slots": [
@@ -3238,7 +3811,7 @@
           "attribute": "label",
           "type": "string",
           "default": "\"\"",
-          "description": "Accessible name forwarded to `role=\"tablist\"`."
+          "description": "Accessible name forwarded to `role=\"group\"`."
         },
         {
           "name": "variant",
@@ -3438,6 +4011,11 @@
           "reflects": true
         },
         {
+          "name": "autocomplete",
+          "attribute": "autocomplete",
+          "type": "string | undefined"
+        },
+        {
           "name": "required",
           "attribute": "required",
           "type": "boolean",
@@ -3522,7 +4100,7 @@
         {
           "name": "lustrous-change",
           "type": "CustomEvent",
-          "description": "`CustomEvent<{ value: string }>` on user selection (`bubbles: true, composed: true`)."
+          "description": "`CustomEvent<{ value: string }>` on user selection (`bubbles: false, composed: false`)."
         }
       ],
       "slots": [
@@ -3577,7 +4155,7 @@
       "importPath": "@ghchinoy/lustrous-lit/components/lustrous-side-panel",
       "superclass": "LustrousElement",
       "formAssociated": false,
-      "summary": "Persistent complementary `<aside>` panel beside or over main content.",
+      "summary": "Persistent complementary panel beside or over main content: an `<aside aria-label>` landmark by default, or a `<div>` (`root-tag=\"div\"`) with an optional `panel-role`.",
       "properties": [
         {
           "name": "open",
@@ -3585,6 +4163,21 @@
           "type": "boolean",
           "default": "false",
           "reflects": true
+        },
+        {
+          "name": "rootTag",
+          "attribute": "root-tag",
+          "type": "LustrousSidePanelRootTag",
+          "default": "\"aside\"",
+          "reflects": true,
+          "description": "Element tag for the side panel root container. Pass `\"div\"` when swapping landmark roles dynamically or nesting inside an enclosing `<main>` landmark. When `\"div\"`, `aria-label` is attached only if `panel-role` is set."
+        },
+        {
+          "name": "panelRole",
+          "attribute": "panel-role",
+          "type": "LustrousSidePanelRole | undefined",
+          "reflects": true,
+          "description": "Optional landmark role override when `root-tag=\"div\"` (named `panel-role` to avoid shadowing `HTMLElement.role`). Ignored when `root-tag=\"aside\"`."
         },
         {
           "name": "presentation",
@@ -3596,8 +4189,8 @@
         {
           "name": "focusOnOpen",
           "attribute": "focus-on-open",
-          "type": "boolean",
-          "default": "false"
+          "type": "boolean | undefined",
+          "description": "Whether opening the panel moves focus to `.panel` (and suppresses the polite open announcement). Defaults to `true` when `presentation=\"takeover\"` and `false` when `presentation=\"split\"`. Set `focus-on-open=\"false\"` to opt out in `takeover` mode, or `focus-on-open` to opt in for `split`."
         },
         {
           "name": "side",
@@ -3610,7 +4203,8 @@
           "name": "label",
           "attribute": "label",
           "type": "string",
-          "default": "\"\""
+          "default": "\"\"",
+          "description": "Accessible name applied as `aria-label` on `<aside>` (or on `root-tag=\"div\"` when `panel-role` is set) and as the default polite `announcement`."
         },
         {
           "name": "announcement",
@@ -3639,6 +4233,22 @@
           "attribute": "margin",
           "type": "LustrousPaddingValue | undefined",
           "reflects": true
+        },
+        {
+          "name": "borderRadius",
+          "attribute": "border-radius",
+          "type": "LustrousRadiusToken | undefined",
+          "default": "\"2xl\"",
+          "reflects": true,
+          "description": "Corner radius of the card in `split` (radius token). Ignored in `takeover`."
+        },
+        {
+          "name": "closeOnEscape",
+          "attribute": "close-on-escape",
+          "type": "boolean",
+          "default": "true",
+          "reflects": true,
+          "description": "Whether pressing Escape fires `lustrous-close-request`. Set `close-on-escape=\"false\"` to disable."
         },
         {
           "name": "scrollable",
@@ -3678,7 +4288,11 @@
       "cssParts": [
         {
           "name": "aside",
-          "description": "The `<aside>` landmark element."
+          "description": "Backward-compatible alias for the root `<aside>` / `<div>` container."
+        },
+        {
+          "name": "panel",
+          "description": "The root `<aside>` / `<div>` container."
         },
         {
           "name": "card",
@@ -3723,6 +4337,14 @@
           "description": "Background surface tone when expanded (`surface-bright` default or `surface`)."
         },
         {
+          "name": "as",
+          "attribute": "as",
+          "type": "LustrousSidebarAs",
+          "default": "\"aside\"",
+          "reflects": true,
+          "description": "Host landmark semantics: `\"aside\"` exposes a `complementary` landmark (default); `\"div\"` clears landmark role and label."
+        },
+        {
           "name": "width",
           "attribute": "width",
           "type": "string | number | undefined"
@@ -3749,6 +4371,33 @@
         {
           "name": "",
           "description": "Sidebar composition parts (`header`, `nav`, `footer`)."
+        }
+      ],
+      "cssParts": [],
+      "cssProperties": []
+    },
+    {
+      "tag": "lustrous-sidebar-collapse",
+      "className": "LustrousSidebarCollapse",
+      "importPath": "@ghchinoy/lustrous-lit/components/lustrous-sidebar",
+      "superclass": "LustrousSidebarPart",
+      "formAssociated": false,
+      "summary": "Vertically collapses a sidebar block to `0px` (`grid-template-rows: 0fr`, including child margins), fades it out, and marks its inner wrapper `inert` and `aria-hidden=\"true\"` outside its target sidebar state (`expanded` or `collapsed`) so neighboring rail items stack without gaps.",
+      "properties": [
+        {
+          "name": "visibleWhen",
+          "attribute": "visible-when",
+          "type": "LustrousSidebarCollapseVisibility",
+          "default": "\"expanded\"",
+          "reflects": true,
+          "description": "Which sidebar state reveals the slotted block (`\"expanded\"` or `\"collapsed\"`)."
+        }
+      ],
+      "events": [],
+      "slots": [
+        {
+          "name": "",
+          "description": "Sidebar content shown only in the target `visible-when` state."
         }
       ],
       "cssParts": [],
@@ -3791,12 +4440,38 @@
       "cssProperties": []
     },
     {
+      "tag": "lustrous-sidebar-group",
+      "className": "LustrousSidebarGroup",
+      "importPath": "@ghchinoy/lustrous-lit/components/lustrous-sidebar",
+      "superclass": "LustrousElement",
+      "formAssociated": false,
+      "summary": "Vertical flex-column grouping container for sidebar items. When `label` is non-blank, renders a named `<nav aria-label=\"...\">` landmark; otherwise renders a plain `<div class=\"group\">`.",
+      "properties": [
+        {
+          "name": "label",
+          "attribute": "label",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Optional accessible label that upgrades the wrapper from `<div>` to a named `<nav>` landmark."
+        }
+      ],
+      "events": [],
+      "slots": [
+        {
+          "name": "",
+          "description": "Grouped sidebar items or parts."
+        }
+      ],
+      "cssParts": [],
+      "cssProperties": []
+    },
+    {
       "tag": "lustrous-sidebar-header",
       "className": "LustrousSidebarHeader",
       "importPath": "@ghchinoy/lustrous-lit/components/lustrous-sidebar",
       "superclass": "LustrousSidebarPart",
       "formAssociated": false,
-      "summary": "56px brand header with logo, product label, optional actions, and collapse/expand toggle button.",
+      "summary": "56px brand header (`52px` in `compact-panel`, `48px` on mobile) with logo, product label, optional actions, and collapse/expand toggle button.",
       "properties": [
         {
           "name": "label",
@@ -3805,10 +4480,24 @@
           "default": "\"\""
         },
         {
+          "name": "hideLogo",
+          "attribute": "hide-logo",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Hides the 24px leading logo slot while expanded (wordmark-only header) and renders a resting muted `sideNav` icon (`size=\"s\"`) in the 24px slot when collapsed. Valid with `trailing-close` and `leading-back`; ignored on `leading-menu`."
+        },
+        {
           "name": "logoHref",
           "attribute": "logo-href",
           "type": "string | undefined",
           "reflects": true
+        },
+        {
+          "name": "logoLabel",
+          "attribute": "logo-label",
+          "type": "string | undefined",
+          "description": "Accessible `aria-label` placed on the brand link (`a.brand`) while expanded with `logo-href`."
         },
         {
           "name": "dismissVariant",
@@ -3816,7 +4505,7 @@
           "type": "LustrousSidebarDismissVariant",
           "default": "\"trailing-close\"",
           "reflects": true,
-          "description": "Header toggle placement when expanded: `trailing-close` (default) or `leading-back` (renders leading `arrowBack` button)."
+          "description": "Header toggle placement: `trailing-close` (default), `leading-back` (leading `arrowBack` when expanded), or `leading-menu` (persistent leading `menu` toggle)."
         },
         {
           "name": "collapseLabel",
@@ -3829,6 +4518,11 @@
           "attribute": "expand-label",
           "type": "string",
           "default": "\"Open sidebar\""
+        },
+        {
+          "name": "anchorElement",
+          "type": "HTMLElement | null",
+          "description": "Primary leading anchor element of the header: `.leading-menu` when `dismiss-variant=\"leading-menu\"`, `.logo` when displayed, otherwise `.brand`."
         }
       ],
       "events": [],
@@ -3850,6 +4544,95 @@
         {
           "name": "actions",
           "description": "The header actions container."
+        },
+        {
+          "name": "dismiss-button",
+          "description": "The leading-back dismiss button when `dismiss-variant=\"leading-back\"` is expanded."
+        }
+      ],
+      "cssProperties": []
+    },
+    {
+      "tag": "lustrous-sidebar-icon-button",
+      "className": "LustrousSidebarIconButton",
+      "importPath": "@ghchinoy/lustrous-lit/components/lustrous-sidebar",
+      "superclass": "LustrousButtonBase",
+      "formAssociated": true,
+      "summary": "Circular icon-only button scoped to sidebar chrome (header actions, dismiss toggles, collapsed rail controls, and footer utilities).",
+      "properties": [
+        {
+          "name": "variant",
+          "attribute": "variant",
+          "type": "LustrousSidebarIconButtonVariant",
+          "default": "\"on-surface\"",
+          "reflects": true,
+          "description": "Visual variant."
+        },
+        {
+          "name": "icon",
+          "attribute": "icon",
+          "type": "LustrousIconName",
+          "default": "\"bolt\"",
+          "reflects": true,
+          "description": "Icon name rendered inside the button."
+        },
+        {
+          "name": "muted",
+          "attribute": "muted",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Secondary hierarchy: softens the icon with `--lustrous-text-muted`."
+        },
+        {
+          "name": "badge",
+          "attribute": "badge",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Show a decorative unread dot at the top inline-end corner (include state in `aria-label`)."
+        },
+        {
+          "name": "sidebarCollapsed",
+          "attribute": "data-sidebar-collapsed",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Set by the owning `<lustrous-sidebar>`."
+        },
+        {
+          "name": "sidebarDensity",
+          "attribute": "data-sidebar-density",
+          "type": "LustrousSidebarDensity",
+          "default": "\"default\"",
+          "reflects": true,
+          "description": "Density from the owning `<lustrous-sidebar>`."
+        },
+        {
+          "name": "sidebarSurfaceTone",
+          "attribute": "data-sidebar-tone",
+          "type": "LustrousSidebarSurfaceTone",
+          "default": "\"surface-bright\"",
+          "reflects": true,
+          "description": "Expanded surface tone from the owning `<lustrous-sidebar>`."
+        },
+        {
+          "name": "sidebarLandmarkRoot",
+          "type": "boolean",
+          "default": "true",
+          "description": "Whether the owning `<lustrous-sidebar>` renders as a landmark root."
+        }
+      ],
+      "events": [],
+      "slots": [],
+      "cssParts": [
+        {
+          "name": "button",
+          "description": "The native `<button>` or `<a>` element."
+        },
+        {
+          "name": "badge",
+          "description": "The unread dot (`lustrous-badge-indicator`), when `badge` is set."
         }
       ],
       "cssProperties": []
@@ -3862,6 +4645,13 @@
       "formAssociated": false,
       "summary": "Navigation row inside `<lustrous-sidebar>`.",
       "properties": [
+        {
+          "name": "as",
+          "attribute": "as",
+          "type": "LustrousSidebarItemAs | undefined",
+          "reflects": true,
+          "description": "Renders `\"button\"` (default, or `<a>` when `href` is set) or a non-interactive `\"div\"` row."
+        },
         {
           "name": "label",
           "attribute": "label",
@@ -3882,6 +4672,13 @@
           "reflects": true
         },
         {
+          "name": "pressed",
+          "attribute": "pressed",
+          "type": "boolean | undefined",
+          "reflects": true,
+          "description": "Reflected tri-state toggle for plain button rows: absent = `undefined` (not a toggle), present/`\"\"`/`\"true\"` = `true`, `\"false\"` = `false`. Emits `aria-pressed` (suppressing `aria-current`) only when interactive with no `href` and no nested `items`."
+        },
+        {
           "name": "disabled",
           "attribute": "disabled",
           "type": "boolean",
@@ -3894,6 +4691,14 @@
           "type": "boolean",
           "default": "false",
           "reflects": true
+        },
+        {
+          "name": "hasPendingIcon",
+          "attribute": "has-pending-icon",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Shows a circular icon-slot shimmer placeholder while `pending` is true and no `icon` is set."
         },
         {
           "name": "pinned",
@@ -3929,6 +4734,30 @@
           "description": "Inline pill badge label rendered after the truncated label while expanded and not `pending`."
         },
         {
+          "name": "badgePlacement",
+          "attribute": "badge-placement",
+          "type": "LustrousSidebarBadgePlacement",
+          "default": "\"trailing\"",
+          "reflects": true,
+          "description": "Placement of the pill badge relative to the label: `\"trailing\"` (default) or `\"inline\"`."
+        },
+        {
+          "name": "badgeSize",
+          "attribute": "badge-size",
+          "type": "LustrousBadgeSize",
+          "default": "\"default\"",
+          "reflects": true,
+          "description": "Size forwarded to the generated `<lustrous-badge>`."
+        },
+        {
+          "name": "badgeVariant",
+          "attribute": "badge-variant",
+          "type": "LustrousBadgeVariant",
+          "default": "\"default\"",
+          "reflects": true,
+          "description": "Variant forwarded to the generated `<lustrous-badge>`."
+        },
+        {
           "name": "editing",
           "attribute": "editing",
           "type": "boolean",
@@ -3952,8 +4781,8 @@
         {
           "name": "editInputLabel",
           "attribute": "edit-input-label",
-          "type": "string",
-          "default": "\"Rename item\"",
+          "type": "string | undefined",
+          "default": "\"Rename {label}\"",
           "description": "Accessible label for the inline rename `<input>`."
         },
         {
@@ -3981,6 +4810,13 @@
           "reflects": true
         },
         {
+          "name": "rel",
+          "attribute": "rel",
+          "type": "string | undefined",
+          "reflects": true,
+          "description": "Optional `rel` attribute forwarded to the inner `<a>` (defaults to `\"noopener noreferrer\"` when `target` is `_blank`)."
+        },
+        {
           "name": "items",
           "type": "LustrousMenuItem[] | undefined"
         },
@@ -3995,16 +4831,48 @@
           "default": "\"More options for {label}\""
         }
       ],
-      "events": [],
-      "slots": [],
+      "events": [
+        {
+          "name": "lustrous-actions-open-change",
+          "type": "CustomEvent",
+          "description": "`CustomEvent<{ open: boolean }>` when the row's actions menu transitions open or closed."
+        },
+        {
+          "name": "lustrous-items-open-change",
+          "type": "CustomEvent",
+          "description": "`CustomEvent<{ open: boolean }>` when the row's nested items flyout transitions open or closed."
+        },
+        {
+          "name": "lustrous-edit-commit",
+          "description": "`CustomEvent<{ value: string }>` (cancelable) when inline rename commits a modified non-empty title."
+        },
+        {
+          "name": "lustrous-edit-cancel",
+          "description": "`CustomEvent<void>` (cancelable) when inline rename cancels via `Escape` or an empty/unchanged exit."
+        }
+      ],
+      "slots": [
+        {
+          "name": "leading",
+          "description": "Optional decorative leading adornment placed after the icon and before the label while expanded."
+        },
+        {
+          "name": "badge",
+          "description": "Optional inline pill badge (e.g. `<lustrous-badge slot=\"badge\">New</lustrous-badge>`) after the label."
+        }
+      ],
       "cssParts": [
         {
           "name": "row",
-          "description": "The interactive `<button>` or `<a>` element."
+          "description": "The interactive `<button>`, `<a>`, or non-interactive `<div>` (`as=\"div\"`)."
         },
         {
           "name": "glimmer",
           "description": "The loading shimmer bar rendered when `pending` is true."
+        },
+        {
+          "name": "edit-input",
+          "description": "The inline rename `<input>` while `editing` is active."
         }
       ],
       "cssProperties": []
@@ -4015,7 +4883,7 @@
       "importPath": "@ghchinoy/lustrous-lit/components/lustrous-sidebar",
       "superclass": "LustrousSidebarPart",
       "formAssociated": false,
-      "summary": "Inline empty/status message aligned with sidebar rows. Preserves expanded width so copy does not reflow during collapse transitions, and optionally announces `announcement` via a polite `role=\"status\"` region.",
+      "summary": "Inline empty/status message aligned with sidebar rows. Collapses smoothly to `0fr` when `<lustrous-sidebar>` collapses, preserves expanded width so copy does not reflow during collapse transitions, isolates plain-string `heading` and `description` in `<bdi>` elements, and optionally announces `announcement` via `role=\"status\"`.",
       "properties": [
         {
           "name": "icon",
@@ -4049,7 +4917,7 @@
         },
         {
           "name": "heading",
-          "description": "Custom rich heading content."
+          "description": "Custom rich heading content (left untouched by `<bdi>` isolation)."
         }
       ],
       "cssParts": [
@@ -4083,7 +4951,7 @@
       "slots": [
         {
           "name": "",
-          "description": "Navigation items, sections, and scroll areas."
+          "description": "Navigation items, groups, sections, and scroll areas."
         }
       ],
       "cssParts": [],
@@ -4095,7 +4963,7 @@
       "importPath": "@ghchinoy/lustrous-lit/components/lustrous-sidebar",
       "superclass": "LustrousSidebarPart",
       "formAssociated": false,
-      "summary": "Scrollable region inside `<lustrous-sidebar-nav>`. Disables scrolling while collapsed and smoothly resets scroll offset to the top on collapse.",
+      "summary": "Scrollable region inside `<lustrous-sidebar-nav>`. Disables scrolling while collapsed, resets scroll offset to the top on collapse, and coordinates top edge scrim suppression with descendant sticky `<lustrous-sidebar-section>` headers.",
       "properties": [],
       "events": [],
       "slots": [
@@ -4113,7 +4981,7 @@
       "importPath": "@ghchinoy/lustrous-lit/components/lustrous-sidebar",
       "superclass": "LustrousSidebarPart",
       "formAssociated": false,
-      "summary": "Titled or collapsible group of secondary navigation items. Fades out and becomes `inert` when `<lustrous-sidebar>` collapses.",
+      "summary": "Titled or collapsible group of secondary navigation items. Collapses smoothly to `0fr` and becomes `inert` when `<lustrous-sidebar>` collapses.",
       "properties": [
         {
           "name": "heading",
@@ -4140,6 +5008,14 @@
           "attribute": "toggle-label",
           "type": "string",
           "default": "\"\""
+        },
+        {
+          "name": "stickyHeaderReplacement",
+          "attribute": "sticky-header-replacement",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Pins the slotted `header-replacement` bar to the top of the enclosing scroll area and suppresses its top edge scrim."
         }
       ],
       "events": [
@@ -4156,6 +5032,10 @@
         {
           "name": "action",
           "description": "Optional trailing control in the section header."
+        },
+        {
+          "name": "header-replacement",
+          "description": "Custom header replacing the default heading row (forces a collapsible body open without mutating `expanded`)."
         }
       ],
       "cssParts": [
@@ -4269,9 +5149,22 @@
         {
           "name": "snack",
           "description": "Individual toast surface."
+        },
+        {
+          "name": "thumbnail",
+          "description": "Optional 40×40 leading decorative thumbnail image."
         }
       ],
-      "cssProperties": []
+      "cssProperties": [
+        {
+          "name": "--lustrous-snackbar-top-offset",
+          "description": "Top viewport offset for top-anchored stacks (default `0px`)."
+        },
+        {
+          "name": "--lustrous-snackbar-bottom-offset",
+          "description": "Bottom viewport offset for bottom-anchored stacks (default `0px`)."
+        }
+      ]
     },
     {
       "tag": "lustrous-spinner",
@@ -4428,6 +5321,14 @@
       "summary": "Form-associated binary toggle control (`role=\"switch\"`).",
       "properties": [
         {
+          "name": "decorative",
+          "attribute": "decorative",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Renders a non-interactive `aria-hidden=\"true\"` `<span>` track for composite controls such as toggle menu items."
+        },
+        {
           "name": "size",
           "attribute": "size",
           "type": "LustrousSwitchSize",
@@ -4460,7 +5361,7 @@
       "cssParts": [
         {
           "name": "track",
-          "description": "The switch `<button role=\"switch\">` track."
+          "description": "The switch `<button role=\"switch\">` track (or `aria-hidden` `<span>` when `decorative` is set)."
         },
         {
           "name": "thumb",
@@ -4508,6 +5409,14 @@
           "default": "\"pill\"",
           "reflects": true,
           "description": "Visual style: `pill` (default) or `underline`."
+        },
+        {
+          "name": "align",
+          "attribute": "align",
+          "type": "LustrousTabsAlign",
+          "default": "\"start\"",
+          "reflects": true,
+          "description": "Horizontal alignment of the tab pills within the container (`start` or `center`)."
         }
       ],
       "events": [
@@ -4578,6 +5487,14 @@
           "reflects": true
         },
         {
+          "name": "shimmer",
+          "attribute": "shimmer",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Sweeps an RTL-aware token-grounded `background-clip: text` highlight shimmer across active/loading text while maintaining WCAG AA (>= 4.5:1) contrast across every animation frame. Automatically disabled under `prefers-reduced-motion` and `forced-colors`."
+        },
+        {
           "name": "wrap",
           "attribute": "wrap",
           "type": "LustrousTextWrap | undefined",
@@ -4619,7 +5536,8 @@
           "name": "heading",
           "attribute": "heading",
           "type": "1 | 2 | 3 | 4 | 5 | 6 | undefined",
-          "reflects": true
+          "reflects": true,
+          "description": "Semantic heading level (`1`–`6`). Renders block-level and reflects `role=\"heading\"` and `aria-level` on the host element (alongside `ElementInternals`) unless a custom non-heading `role` is explicitly set by the consumer."
         },
         {
           "name": "padding",
@@ -4652,6 +5570,10 @@
         {
           "name": "--lustrous-text-muted",
           "description": "Secondary text color (automatically adapted by `<lustrous-box background>`)."
+        },
+        {
+          "name": "--lustrous-text-shimmer-color",
+          "description": "Highlight sweep color used when `shimmer` is active (defaults to `--lustrous-color-on-surface-variant` on default text and `--lustrous-color-on-surface` on muted or toned text)."
         }
       ]
     },
@@ -4856,6 +5778,21 @@
           "type": "string | undefined"
         },
         {
+          "name": "spellcheck",
+          "type": "boolean",
+          "description": "Forwarded to the inner `<input>` / `<textarea>` (`spellcheck=\"false\"` disables spellchecking)."
+        },
+        {
+          "name": "autocorrect",
+          "type": "boolean",
+          "description": "Forwarded to the inner `<input>` / `<textarea>` (`autocorrect=\"off\"` or `.autocorrect=${false}` disables system autocorrect)."
+        },
+        {
+          "name": "autocapitalize",
+          "type": "string",
+          "description": "Forwarded to the inner `<input>` / `<textarea>` (`\"off\" | \"none\" | \"on\" | \"sentences\" | \"words\" | \"characters\"`)."
+        },
+        {
           "name": "form",
           "type": "HTMLFormElement | null"
         },
@@ -5004,6 +5941,14 @@
           "type": "LustrousIconName | undefined",
           "reflects": true,
           "description": "Optional icon rendered in place of the status dot."
+        },
+        {
+          "name": "compact",
+          "attribute": "compact",
+          "type": "boolean",
+          "default": "false",
+          "reflects": true,
+          "description": "Uses compact horizontal spacing (`m`, 12px instead of `l`, 16px) between marker and content."
         },
         {
           "name": "hideConnector",
@@ -5201,7 +6146,7 @@
       "cssProperties": [
         {
           "name": "--lustrous-tooltip-max-width",
-          "description": "Maximum bubble width (default 220px)."
+          "description": "Maximum bubble width (default 200px)."
         }
       ]
     },
@@ -5247,11 +6192,38 @@
           "description": "BCP-47 language code for `captions-src`."
         },
         {
+          "name": "descriptionsSrc",
+          "attribute": "descriptions-src",
+          "type": "string | undefined",
+          "description": "Optional WebVTT audio descriptions URL (`<track kind=\"descriptions\">`)."
+        },
+        {
+          "name": "descriptionsLabel",
+          "attribute": "descriptions-label",
+          "type": "string",
+          "default": "\"Audio descriptions\"",
+          "description": "Accessible track label when `descriptions-src` is provided."
+        },
+        {
+          "name": "descriptionsSrclang",
+          "attribute": "descriptions-srclang",
+          "type": "string",
+          "default": "\"en\"",
+          "description": "BCP-47 language code for `descriptions-src`."
+        },
+        {
           "name": "autoplay",
           "attribute": "autoplay",
           "type": "boolean",
-          "default": "true",
-          "description": "Starts playback automatically when opened (`autoplay=\"false\"` disables)."
+          "default": "false",
+          "description": "Opts into automatic playback when opened unless `prefers-reduced-motion: reduce` is active (`autoplay=\"false\"` disables)."
+        },
+        {
+          "name": "muted",
+          "attribute": "muted",
+          "type": "boolean",
+          "default": "false",
+          "description": "Mutes audio output on the inner `<video>` element."
         },
         {
           "name": "videoElement",
@@ -5368,7 +6340,7 @@
       "name": "--lustrous-color-on-surface-variant",
       "category": "color",
       "value": "#475569",
-      "dark": "#9aa9be"
+      "dark": "#a0afc4"
     },
     {
       "name": "--lustrous-color-on-surface-low",
@@ -5416,7 +6388,7 @@
       "name": "--lustrous-color-accent",
       "category": "color",
       "value": "#1d4ed8",
-      "dark": "#60a5fa"
+      "dark": "#73b3fd"
     },
     {
       "name": "--lustrous-color-on-accent",
@@ -5437,6 +6409,12 @@
       "dark": "#e0e7ff"
     },
     {
+      "name": "--lustrous-color-user-bubble",
+      "category": "color",
+      "value": "#dbeafe",
+      "dark": "#1e3a8a"
+    },
+    {
       "name": "--lustrous-color-accent-fixed",
       "category": "color",
       "value": "#2563eb",
@@ -5445,7 +6423,7 @@
     {
       "name": "--lustrous-color-tertiary",
       "category": "color",
-      "value": "#0f766e",
+      "value": "#0d6861",
       "dark": "#5eead4"
     },
     {
@@ -5469,7 +6447,7 @@
     {
       "name": "--lustrous-color-positive",
       "category": "color",
-      "value": "#047857",
+      "value": "#046a4d",
       "dark": "#34d399"
     },
     {
@@ -5493,7 +6471,7 @@
     {
       "name": "--lustrous-color-warning",
       "category": "color",
-      "value": "#b45309",
+      "value": "#92400e",
       "dark": "#fbbf24"
     },
     {
@@ -5518,7 +6496,7 @@
       "name": "--lustrous-color-error",
       "category": "color",
       "value": "#b91c1c",
-      "dark": "#f87171"
+      "dark": "#fb8c8c"
     },
     {
       "name": "--lustrous-color-on-error",
@@ -5879,6 +6857,16 @@
       "value": "var(--lustrous-color-on-surface-variant)"
     },
     {
+      "name": "--lustrous-focus-ring-color",
+      "category": "derived",
+      "value": "var(--lustrous-color-on-surface)"
+    },
+    {
+      "name": "--lustrous-color-selection-border",
+      "category": "derived",
+      "value": "var(--lustrous-color-primary)"
+    },
+    {
       "name": "--lustrous-space-xs",
       "category": "spacing",
       "value": "4px"
@@ -6204,6 +7192,9 @@
       "name": "ExternalLink"
     },
     {
+      "name": "accountBalance"
+    },
+    {
       "name": "activity"
     },
     {
@@ -6211,6 +7202,21 @@
     },
     {
       "name": "addImage"
+    },
+    {
+      "name": "addPhotoAlternate"
+    },
+    {
+      "name": "album"
+    },
+    {
+      "name": "altRoute"
+    },
+    {
+      "name": "alternateEmail"
+    },
+    {
+      "name": "apps"
     },
     {
       "name": "archive"
@@ -6255,10 +7261,19 @@
       "name": "attachMoney"
     },
     {
+      "name": "autoAwesome"
+    },
+    {
+      "name": "autoStories"
+    },
+    {
       "name": "autorenew"
     },
     {
       "name": "avatar"
+    },
+    {
+      "name": "backgroundReplace"
     },
     {
       "name": "backspace",
@@ -6266,6 +7281,9 @@
     },
     {
       "name": "bell"
+    },
+    {
+      "name": "block"
     },
     {
       "name": "bolt"
@@ -6289,7 +7307,19 @@
       "name": "calendar"
     },
     {
+      "name": "calendarMonth"
+    },
+    {
       "name": "cancel"
+    },
+    {
+      "name": "canvas"
+    },
+    {
+      "name": "cast"
+    },
+    {
+      "name": "celebration"
     },
     {
       "name": "chatPasteGo"
@@ -6311,6 +7341,12 @@
     },
     {
       "name": "checkSmall"
+    },
+    {
+      "name": "checklist"
+    },
+    {
+      "name": "checkroom"
     },
     {
       "name": "chevronDown"
@@ -6355,6 +7391,15 @@
       "name": "codeOff"
     },
     {
+      "name": "codeXml"
+    },
+    {
+      "name": "collapseAll"
+    },
+    {
+      "name": "collapseEnd"
+    },
+    {
       "name": "compareArrows"
     },
     {
@@ -6370,6 +7415,18 @@
       "name": "copy"
     },
     {
+      "name": "creditCard"
+    },
+    {
+      "name": "crop169"
+    },
+    {
+      "name": "crop916"
+    },
+    {
+      "name": "cropFree"
+    },
+    {
       "name": "cropLandscape"
     },
     {
@@ -6382,13 +7439,37 @@
       "name": "darkMode"
     },
     {
+      "name": "dashboard"
+    },
+    {
       "name": "database"
     },
     {
       "name": "delete"
     },
     {
+      "name": "designServices"
+    },
+    {
+      "name": "desktopWindows"
+    },
+    {
       "name": "devices"
+    },
+    {
+      "name": "directionsCar"
+    },
+    {
+      "name": "directionsRun"
+    },
+    {
+      "name": "directionsTransit"
+    },
+    {
+      "name": "directionsWalk"
+    },
+    {
+      "name": "doNotDisturbOn"
     },
     {
       "name": "docs"
@@ -6406,13 +7487,31 @@
       "name": "edit"
     },
     {
+      "name": "editPrompt"
+    },
+    {
+      "name": "editRectangle"
+    },
+    {
+      "name": "editSquare"
+    },
+    {
       "name": "encrypted"
+    },
+    {
+      "name": "enterprise"
+    },
+    {
+      "name": "enterpriseOff"
     },
     {
       "name": "error"
     },
     {
       "name": "event"
+    },
+    {
+      "name": "expandAll"
     },
     {
       "name": "explore"
@@ -6427,6 +7526,9 @@
       "name": "features"
     },
     {
+      "name": "fileExport"
+    },
+    {
       "name": "filter"
     },
     {
@@ -6439,7 +7541,19 @@
       "name": "finance"
     },
     {
+      "name": "financeMode"
+    },
+    {
+      "name": "fitnessCenter"
+    },
+    {
       "name": "flag"
+    },
+    {
+      "name": "flight"
+    },
+    {
+      "name": "floatLandscape2"
     },
     {
       "name": "folder"
@@ -6454,7 +7568,8 @@
       "name": "formatItalic"
     },
     {
-      "name": "formatListBulleted"
+      "name": "formatListBulleted",
+      "directional": true
     },
     {
       "name": "formatListNumbered"
@@ -6466,10 +7581,22 @@
       "name": "forward10"
     },
     {
+      "name": "function"
+    },
+    {
+      "name": "genMedia"
+    },
+    {
+      "name": "gif2"
+    },
+    {
       "name": "globe"
     },
     {
       "name": "grid"
+    },
+    {
+      "name": "grocery"
     },
     {
       "name": "group"
@@ -6484,19 +7611,40 @@
       "name": "health"
     },
     {
+      "name": "healthAndSafety"
+    },
+    {
       "name": "helpOutline"
     },
     {
       "name": "hideImage"
     },
     {
+      "name": "hiking"
+    },
+    {
       "name": "home"
+    },
+    {
+      "name": "homeStorage"
+    },
+    {
+      "name": "hotel"
     },
     {
       "name": "hourglassEmpty"
     },
     {
+      "name": "imageEditAuto"
+    },
+    {
+      "name": "inbox"
+    },
+    {
       "name": "info"
+    },
+    {
+      "name": "inkEraser"
     },
     {
       "name": "keyboard"
@@ -6523,6 +7671,21 @@
       "name": "link"
     },
     {
+      "name": "linkOff"
+    },
+    {
+      "name": "localCafe"
+    },
+    {
+      "name": "localFireDepartment"
+    },
+    {
+      "name": "localHospital"
+    },
+    {
+      "name": "localShipping"
+    },
+    {
       "name": "locationOn"
     },
     {
@@ -6532,10 +7695,16 @@
       "name": "mail"
     },
     {
+      "name": "map"
+    },
+    {
       "name": "markChatRead"
     },
     {
       "name": "markChatUnread"
+    },
+    {
+      "name": "matchCase"
     },
     {
       "name": "megaphone"
@@ -6550,16 +7719,34 @@
       "name": "mic"
     },
     {
+      "name": "micAlert"
+    },
+    {
       "name": "micOff"
     },
     {
+      "name": "mobile3"
+    },
+    {
+      "name": "mobileChat"
+    },
+    {
       "name": "modeAuto"
+    },
+    {
+      "name": "mood"
     },
     {
       "name": "moreHoriz"
     },
     {
       "name": "moreVert"
+    },
+    {
+      "name": "musicAudio"
+    },
+    {
+      "name": "musicNote2"
     },
     {
       "name": "networkNode"
@@ -6571,7 +7758,13 @@
       "name": "note"
     },
     {
+      "name": "noteStack"
+    },
+    {
       "name": "notes"
+    },
+    {
+      "name": "openInBrowser"
     },
     {
       "name": "openInNew"
@@ -6581,6 +7774,9 @@
     },
     {
       "name": "palette"
+    },
+    {
+      "name": "park"
     },
     {
       "name": "pause"
@@ -6607,6 +7803,9 @@
       "name": "photoLibrary"
     },
     {
+      "name": "photoPrints"
+    },
+    {
       "name": "picture"
     },
     {
@@ -6628,13 +7827,22 @@
       "name": "plug"
     },
     {
+      "name": "pottedPlant"
+    },
+    {
       "name": "progressActivity"
     },
     {
       "name": "provisional"
     },
     {
+      "name": "psychology"
+    },
+    {
       "name": "public"
+    },
+    {
+      "name": "ramenDining"
     },
     {
       "name": "recordVoiceOver"
@@ -6650,10 +7858,19 @@
       "name": "remove"
     },
     {
+      "name": "repeat"
+    },
+    {
       "name": "replay"
     },
     {
       "name": "replay10"
+    },
+    {
+      "name": "report"
+    },
+    {
+      "name": "restaurant"
     },
     {
       "name": "rocketLaunch"
@@ -6665,13 +7882,31 @@
       "name": "scale"
     },
     {
+      "name": "scheduleAuto"
+    },
+    {
       "name": "science"
+    },
+    {
+      "name": "screenShare"
+    },
+    {
+      "name": "screensaverAuto"
+    },
+    {
+      "name": "screenshotRegion"
     },
     {
       "name": "search"
     },
     {
       "name": "searchActivity"
+    },
+    {
+      "name": "selectWindow2"
+    },
+    {
+      "name": "selfImprovement"
     },
     {
       "name": "sell"
@@ -6696,11 +7931,23 @@
       "name": "shield"
     },
     {
+      "name": "shoeCleats"
+    },
+    {
+      "name": "shoppingBag"
+    },
+    {
+      "name": "showChart"
+    },
+    {
       "name": "shuffle"
     },
     {
       "name": "sideNav",
       "directional": true
+    },
+    {
+      "name": "skillet"
     },
     {
       "name": "skipNext"
@@ -6718,13 +7965,34 @@
       "name": "sms"
     },
     {
+      "name": "spa"
+    },
+    {
+      "name": "spoke"
+    },
+    {
+      "name": "sportsCricket"
+    },
+    {
+      "name": "sportsEsports"
+    },
+    {
+      "name": "sportsSoccer"
+    },
+    {
       "name": "star"
+    },
+    {
+      "name": "stickyNote"
     },
     {
       "name": "stop"
     },
     {
       "name": "stopCircle"
+    },
+    {
+      "name": "storefront"
     },
     {
       "name": "subdirectoryArrowRight",
@@ -6734,16 +8002,28 @@
       "name": "subtitles"
     },
     {
+      "name": "subtitlesOff"
+    },
+    {
       "name": "sync"
     },
     {
       "name": "target"
     },
     {
+      "name": "teamDashboard"
+    },
+    {
       "name": "terminal"
     },
     {
+      "name": "terrain"
+    },
+    {
       "name": "timeline"
+    },
+    {
+      "name": "travelExplore"
     },
     {
       "name": "trendingDown"
@@ -6755,11 +8035,20 @@
       "name": "trendingUp"
     },
     {
+      "name": "trophy"
+    },
+    {
       "name": "tts"
     },
     {
       "name": "undo",
       "directional": true
+    },
+    {
+      "name": "unfoldLess"
+    },
+    {
+      "name": "unfoldMore"
     },
     {
       "name": "unlock"
@@ -6786,6 +8075,9 @@
       "name": "voiceOverOff"
     },
     {
+      "name": "voiceSelection"
+    },
+    {
       "name": "volumeOff"
     },
     {
@@ -6798,10 +8090,28 @@
       "name": "warning"
     },
     {
+      "name": "wbSunny"
+    },
+    {
+      "name": "webTraffic"
+    },
+    {
+      "name": "weekend"
+    },
+    {
+      "name": "widgets"
+    },
+    {
       "name": "wifiOff"
     },
     {
       "name": "work"
+    },
+    {
+      "name": "zoomIn"
+    },
+    {
+      "name": "zoomOut"
     }
   ]
 }

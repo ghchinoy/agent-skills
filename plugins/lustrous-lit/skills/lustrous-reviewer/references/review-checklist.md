@@ -40,15 +40,15 @@ Canonical rule definitions enforced by `scripts/audit-lustrous.mjs` and manual r
 ## 3. Icon Registry (`ICO-*`)
 
 ### `ICO-01` — Unregistered Icon Name (**WARN**)
-- **Why:** Passing an unknown icon name to `icon="..."`, `leading-icon="..."`, `trailing-icon="..."`, `selected-icon="..."`, `off-icon="..."`, `<lustrous-icon name="...">`, or `renderIcon("...")` renders an empty SVG box unless registered via `registerLustrousIcons()`.
-- **Common Corrections:** Use `"bolt"` (not `"lightning"`), `"delete"` (not `"trash"`), `"visibility"` (not `"eye"`), `"mail"` (not `"email"`), `"rocketLaunch"` (not `"rocket"`), `"filterList"` (not `"slidersHorizontal"`).
+- **Why:** Passing an unknown icon name—or a core icon name in a subpath-imported app that did not register it via `@ghchinoy/lustrous-lit/icons` (`registerLustrousIcons({ ... })`) or `@ghchinoy/lustrous-lit/icons/all`—to `icon="..."`, `leading-icon="..."`, `trailing-icon="..."`, `selected-icon="..."`, `off-icon="..."`, `<lustrous-icon name="...">`, or `renderIcon("...")` renders a fallback circle instead of the intended glyph. (Root `import "@ghchinoy/lustrous-lit"` registers all 303 core icons automatically.)
+- **Common Corrections:** Use `"bolt"` (not `"lightning"`), `"delete"` (not `"trash"`), `"visibility"` (not `"eye"`), `"mail"` (not `"email"`), `"rocketLaunch"` (not `"rocket"`), `"filterList"` (not `"slidersHorizontal"`), and confirm subpath apps register every core icon they reference.
 
 ---
 
 ## 4. Accessibility (`A11Y-*`)
 
-### `A11Y-01` — Icon Button Missing Accessible Name (**FAIL**)
-- **Why:** `<lustrous-icon-button>` and `<lustrous-togglable-icon-button>` render no visible text label; omitting `aria-label` or `aria-labelledby` fails WCAG 2.1 SC 4.1.2 (Name, Role, Value).
+### `A11Y-01` — Icon Button & Elicitation Accessible Name (**FAIL** / **WARN**)
+- **Why:** `<lustrous-icon-button>` and `<lustrous-togglable-icon-button>` render no visible text label; omitting `aria-label` or `aria-labelledby` fails WCAG 2.2 SC 4.1.2 (Name, Role, Value). Similarly, `<lustrous-elicitation variant="single">` should set `button-text` or `button-aria-label`, and `<lustrous-elicitation>` binding `.items` should set `variant="binary"` or `variant="multiple"` (and `heading-level` when placed directly under `<h1>`).
 - **Good:** `<lustrous-icon-button icon="close" aria-label="Close inspector"></lustrous-icon-button>`
 
 ### `A11Y-02` — Interactive Control Inside Non-Static `<lustrous-list-item>` (**WARN**)
@@ -58,6 +58,11 @@ Canonical rule definitions enforced by `scripts/audit-lustrous.mjs` and manual r
 ### `A11Y-03` — Touch Target, `forced-colors` & Logical CSS (**WARN**)
 - Ensure custom interactive elements maintain `min-height: 44px` / `min-width: 44px`, include `@media (forced-colors: active)` `ButtonBorder` / `Highlight` rules, and use logical CSS (`padding-inline`, `inset-inline-end`, `text-align: start`).
 
+### `A11Y-04` — Ununderlined `<lustrous-link underline="none">` Outside Navigation (**WARN**)
+- **Why:** Removing resting underlines on inline links inside body prose (`<p>`, `<lustrous-text>`, `<lustrous-prose-text>`) fails WCAG 2.2 SC 1.4.1 (Use of Color) and Failure F73 because link color alone has `< 3:1` contrast against surrounding `on-surface` text. Reserve `underline="none"` strictly for standalone `<nav>` lists (Technique G182).
+- **Bad:** `<p>Read the <lustrous-link href="/docs" underline="none">documentation</lustrous-link>.</p>`
+- **Good:** `<p>Read the <lustrous-link href="/docs">documentation</lustrous-link>.</p>` or `<nav aria-label="Footer"><lustrous-link href="/docs" underline="none">Docs</lustrous-link></nav>`
+
 ---
 
 ## 5. Overlays & SSR (`OVR-*`, `SSR-*`)
@@ -65,8 +70,8 @@ Canonical rule definitions enforced by `scripts/audit-lustrous.mjs` and manual r
 ### `OVR-01` — `dismissedAt = 0` Initialization (**FAIL**)
 - **Why:** Suppresses trigger clicks during the first `300ms` after page load (`performance.now() < 300`). Always initialize `private dismissedAt = -Infinity`.
 
-### `OVR-02` — Un-guarded Bubbling Overlay Events (**WARN**)
-- **Why:** `lustrous-toggle` and `lustrous-close-request` bubble and compose across shadow roots. Composite listeners must start with `if (e.target !== e.currentTarget) return;`.
+### `OVR-02` — Un-guarded Container Event Listeners (**WARN**)
+- **Why:** Prior to `@ghchinoy/lustrous-lit@0.8.0`, shared events (`lustrous-change`, `lustrous-toggle`, `lustrous-action`, `lustrous-close-request`) bubbled and composed across Shadow DOM boundaries, causing nested controls (e.g. `<lustrous-select>` inside `<lustrous-tabs>`, or `<lustrous-banner>` inside `<lustrous-dialog>`) to trigger ancestor container handlers. Even though `v0.8.0+` dispatches public `lustrous-*` events with `{ bubbles: false, composed: false }`, guarding container listeners (`<lustrous-tabs>`, `<lustrous-sidebar>`, `<lustrous-dialog>`, `<lustrous-collapsible-card>`, `<lustrous-collapsible-container>`, `<lustrous-popover>`, `<lustrous-modal>`, `<lustrous-bottom-sheet>`, `<lustrous-side-panel>`, `<lustrous-keyboard-shortcuts-modal>`) with `if (e.target !== e.currentTarget) return;` protects apps on `v0.7.x` and provides defense-in-depth against custom bubbling events.
 
 ### `SSR-01` — Un-guarded `this.attachInternals()` (**FAIL**)
 - **Why:** Calling `this.attachInternals()` directly in a class field or constructor throws in Node.js `@lit-labs/ssr` where `attachInternals` is absent unless shimmed.

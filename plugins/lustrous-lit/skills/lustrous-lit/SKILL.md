@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Works with Lit 3, plain HTML, React 19, Vue 3, Angular, Svelte 5, and @lit-labs/ssr. Lookup script requires Node.js >= 22.23.4.
 metadata:
   author: ghchinoy
-  version: "0.2.0"
+  version: "0.8.3"
 ---
 
 # Lustrous Design System (`@ghchinoy/lustrous-lit`)
@@ -25,7 +25,8 @@ metadata:
   ./scripts/lookup-lustrous.mjs --tokens surface
   ./scripts/lookup-lustrous.mjs --icons arrow
   ```
-- **Starter templates in `assets/`:**
+- **Starter templates & visual spec in `assets/`:**
+  - [`assets/DESIGN.md`](assets/DESIGN.md) — Machine-readable Design Alpha specification (Mineral Slate & Sapphire light/dark palettes, typography voice, spatial rhythm, elevation, shapes, and visual Do's & Don'ts).
   - [`assets/importmap-starter.html`](assets/importmap-starter.html) — Zero-bundler HTML5 + ES Import Map starter page.
   - [`assets/app-shell-starter.ts`](assets/app-shell-starter.ts) — Responsive Lit 3 workspace shell (`<lustrous-sidebar>`, `<lustrous-sidebar-drawer>`, `<lustrous-side-panel>`, shortcuts).
   - [`assets/theme-overrides.css`](assets/theme-overrides.css) — Unlayered brand palette override stylesheet winning cleanly over `@layer lustrous`.
@@ -44,7 +45,12 @@ import { setLustrousTheme, setLustrousLabels } from "@ghchinoy/lustrous-lit/them
 // Import only the components you use (tree-shakable):
 import "@ghchinoy/lustrous-lit/components/lustrous-button";
 import "@ghchinoy/lustrous-lit/components/lustrous-flex";
-// Or register every <lustrous-*> element at once:
+// Register only the core icons your app renders (tree-shakable):
+import { bolt, registerLustrousIcons, search } from "@ghchinoy/lustrous-lit/icons";
+registerLustrousIcons({ bolt, search });
+// Or load the full 303-icon catalog for subpath apps:
+// import "@ghchinoy/lustrous-lit/icons/all";
+// Or register every <lustrous-*> element + all 303 core icons at once:
 // import "@ghchinoy/lustrous-lit";
 ```
 
@@ -88,7 +94,7 @@ Inherits all `<lustrous-box>` attributes plus:
 Scroll region with thin scrollbars, `36px` overflow edge-fade masks (`scrim="both | start | end | none"`), `scrollbar="hover | always | hidden"`, `label` (`role="region"`), and automatic `tabindex="0"` when overflowing.
 
 ### `<lustrous-text>` (`.../components/lustrous-text`)
-Inline by default; `block`, `heading="1"…"6"` (via `ElementInternals`), `wrap="truncate"`, and `max-lines="1 | 2 | 3"` render block-level:
+Inline by default; `block`, `heading="1"…"6"` (reflected host `role="heading"` + `aria-level` and `ElementInternals`), `wrap="truncate"`, and `max-lines="1 | 2 | 3"` render block-level:
 - `variant`: `display-large`, `display-medium`, `display-small`, `headline-large`, `headline-medium`, `headline-small`, `lead`, `body-large`, `body-large-emphasized`, `body-medium` (default), `body-medium-emphasized`, `body-small`, `body-small-emphasized`, `callout`, `blockquote`, `caption`, `overline`, `code`.
 - `mobile-variant`, `tone="default | primary | tertiary | positive | warning | error"`, `muted`, `text-align`, `visually-hidden`.
 
@@ -156,8 +162,8 @@ All Lustrous form controls work natively with `<form>`, `new FormData(form)`, `r
 - **`<lustrous-text-input>`** (`.../components/lustrous-text-input`): `label`, `caption` / `slot="caption"`, `value`, `size="m | s"`, `leading-icon` / `slot="leading"`, `trailing-icon` / `slot="trailing"`, `leading-text`, `trailing-text`, `supporting-text`, `error`, `validation-state="default | validating | success | error"`, `character-count`, `maxlength`, `readonly`, `disabled`, `required`.
 - **`<lustrous-text-area>`** (`.../components/lustrous-text-area`): Extends `<lustrous-text-input>` with `rows` (`4`), `min-rows`, `max-rows`, `auto-grow` (`true` by default), `resize`.
 - **`<lustrous-search-bar>`** (`.../components/lustrous-search-bar`): `variant="floating | outlined | transparent"`, `size="m | s"`, `value`, `placeholder`; fires `input`, `lustrous-search` (`{ value }` on Enter), and `lustrous-clear`.
-- **`<lustrous-select>`** (`.../components/lustrous-select`): Pass `.options=${[{ value, label, description?, icon?, disabled?, group? }]}` or light-DOM `<option>` / `<optgroup>` children. Supports `label`, `placeholder`, `value`, `size="m | s"`, `supporting-text`, `error`, `validation-state`; fires `lustrous-change` (`{ value }`).
-- **`<lustrous-checkbox>`** (`.../components/lustrous-checkbox`) & **`<lustrous-switch>`** (`.../components/lustrous-switch`): `checked`, `indeterminate` (checkbox), `size="m | s"` + `icon`/`off-icon` (switch), `supporting-text`, `value`; fire `lustrous-change` (`{ checked }`). Use `aria-label` when standalone without slotted label text.
+- **`<lustrous-select>`** (`.../components/lustrous-select`): Pass `.options=${[{ value, label, description?, icon?, disabled?, group? }]}` or light-DOM `<option>` / `<optgroup>` children. Supports `label`, `placeholder`, `value`, `autocomplete`, `size="m | s"`, `supporting-text`, `error`, `validation-state`; fires `lustrous-change` (`{ value }`).
+- **`<lustrous-checkbox>`** (`.../components/lustrous-checkbox`) & **`<lustrous-switch>`** (`.../components/lustrous-switch`): `checked`, `indeterminate` (checkbox), `size="m | s"` + `icon`/`off-icon` (switch), `supporting-text`, `error`, `value`; fire `lustrous-change` (`{ checked }`). Use `aria-label` when standalone without slotted label text.
 - **`<lustrous-radio-group>`** & **`<lustrous-radio>`** (`.../components/lustrous-radio-group`): `label`, `value`, `orientation="vertical | horizontal"`, `supporting-text`, `error`, `required`, `disabled`; fires `lustrous-change` (`{ value }`).
 
 ---
@@ -169,8 +175,8 @@ All Lustrous form controls work natively with `<form>`, `new FormData(form)`, `r
 - **`<lustrous-menu>`** (`.../components/lustrous-menu`): Top-layer WAI-ARIA menu with nested submenus. Slotted `slot="trigger"`, `.items` (`type: "action" | "link" | "selection" | "toggle" | "submenu" | "header" | "section" | "divider"`), `@lustrous-select` (`{ item, id?, value? }`).
 - **`<lustrous-dialog>`** (`.../components/lustrous-dialog`): Structured card (`size="s | m | l"`, `heading`, `dismissible`, `primary-action`, `secondary-action`, or `slot="actions"`). Add `modal` (`slot="trigger"`, `.open`, `@lustrous-action`, `@lustrous-close-request`) to present over a top-layer scrim.
 - **`<lustrous-modal>`** (`.../components/lustrous-modal`): Low-level `<dialog>.showModal()` primitive (`open`, `label`, `scrim="default | immersive"`, `scrim-blur`, `slot="trigger"`).
-- **`<lustrous-bottom-sheet>`** (`.../components/lustrous-bottom-sheet`): Mobile-first modal sheet with `0.5` peek / `1` full snap points and swipe-to-close (`open`, `expanded`, `label`).
-- **`<lustrous-snackbar>`**, **`showSnack`**, **`dismissSnack`** (`.../components/lustrous-snackbar`):
+- **`<lustrous-bottom-sheet>`** (`.../components/lustrous-bottom-sheet`): Mobile-first modal sheet with `0.5` peek / `1` full snap points, accessible `<button part="handle">` expand/collapse toggle, peek-state scrolling, and swipe-to-close (`open`, `expanded`, `label`, `expand-label`, `collapse-label`).
+- **`<lustrous-snackbar>`**, **`showSnack`**, **`dismissSnack`** (`.../components/lustrous-snackbar`): Notifications with `action` default to persistent (`duration: 0`) and `dismissible: true` (pass an explicit `duration` to auto-dismiss).
   ```ts
   import { showSnack } from "@ghchinoy/lustrous-lit/components/lustrous-snackbar";
 
@@ -204,7 +210,7 @@ All Lustrous form controls work natively with `<form>`, `new FormData(form)`, `r
 - **`<lustrous-skeleton>`** (`.../components/lustrous-skeleton`): Shimmer placeholder (`shape="rect | circle | text"`, `width`, `height`, `border-radius`). Wrap skeleton groups in an `aria-busy="true"` container.
 - **`<lustrous-code-block>`** (`.../components/lustrous-code-block`): Dark `--lustrous-font-code` snippet container (`label`, `code` or slotted text, `wrap`, `no-copy`, `@lustrous-copy`).
 - **`<lustrous-image>`** (`.../components/lustrous-image`): Responsive `<img>` box (`src`, `alt`, `decorative`, `aspect-ratio="16/9 | 4/3 | 1/1 | ..."`, `object-fit="cover | contain | ..."`).
-- **`<lustrous-photo-lightbox>`** (`.../components/lustrous-photo-lightbox`) & **`<lustrous-video-lightbox>`** (`.../components/lustrous-video-lightbox`): Immersive full-screen media viewers (`src`, `label`, `poster`, `captions-src`, `open`, `slot="trigger"`, `slot="actions"`).
+- **`<lustrous-photo-lightbox>`** (`.../components/lustrous-photo-lightbox`) & **`<lustrous-video-lightbox>`** (`.../components/lustrous-video-lightbox`): Immersive full-screen media viewers (`src`, `label`, `poster`, `captions-src`, `descriptions-src`, `muted`, opt-in `autoplay` off by default, `open`, `slot="trigger"`, `slot="actions"`).
 
 ---
 
@@ -212,9 +218,10 @@ All Lustrous form controls work natively with `<form>`, `new FormData(form)`, `r
 
 - **`<lustrous-kbd>`** (`.../components/lustrous-kbd`) & **`<lustrous-keyboard-shortcuts-modal>`** (`.../components/lustrous-keyboard-shortcuts-modal`): Platform-aware keycap chip (`keys="Mod+Shift+K"`) and grouped shortcut reference dialog (`.sections`).
 - **`LustrousShortcutController`** (`@ghchinoy/lustrous-lit/theme`): Registers shortcuts (`id`, `keys`, `onTrigger`) that automatically respect editable inputs, IME composition, and enclosing overlay scopes (`LustrousShortcutScopeController`).
-- **Icons (`.../components/lustrous-icon`):**
+- **Icons (`@ghchinoy/lustrous-lit/icons`, `.../icons/all`, `.../icons/runtime`, `.../components/lustrous-icon`):**
+  - **Subpath registration (important):** Root `import "@ghchinoy/lustrous-lit"` registers all 303 core icons automatically, whereas subpath imports (`.../components/*`) register only each component's own built-in internal icons to keep bundles small. When using subpath imports, register any core icons passed to `icon="..."` / `<lustrous-icon name="...">` **before** importing components (important for `@lit-labs/ssr` hydration parity) via `import { registerLustrousIcons, bolt, search } from "@ghchinoy/lustrous-lit/icons"; registerLustrousIcons({ bolt, search });` or `import "@ghchinoy/lustrous-lit/icons/all"`.
   - Declarative: `<lustrous-icon name="bolt" size="s" tone="primary"></lustrous-icon>` (`xs` `16px`, `s` `20px`, `m` `24px`, `l` `32px`, `xl` `40px`).
-  - Lit shadow templates: `renderIcon("bolt", "s")` (pass a 3rd `label` string only when non-decorative).
+  - Lit shadow templates: `renderIcon("bolt", "s")` from `@ghchinoy/lustrous-lit/icons/runtime` (side-effect-free; pass a 3rd `label` string only when non-decorative).
   - Custom icons: `registerLustrousIcons({ myIcon: { paths: svg`...`, directional: false } })`.
 
 ---
@@ -226,3 +233,4 @@ All Lustrous form controls work natively with `<form>`, `new FormData(form)`, `r
 3. **Two-layer responsive rule:** Use CSS attributes (`mobile-direction`, `mobile-columns`, `mobile-padding`, `hidden-on`, `shown-on`) and `@media` / `@container` queries for layout; use `LustrousViewportController` (`isMobile` `≤ 768px`, `isShellMobile` `≤ 959.98px`) or `<lustrous-popover mobile-drawer>` strictly when DOM structure changes.
 4. **Never write inline `style="..."` in component templates:** Breaks strict CSP (`style-src 'self'`). Set private `--_lustrous-*` variables via `this.style?.setProperty(...)` in `willUpdate()` (guarded for SSR) and read them in static `css` rules.
 5. **Preserve RTL, High-Contrast & WCAG 2.1 AA:** Use logical CSS properties (`padding-inline`, `inset-inline-end`, `text-align: start`), always supply `aria-label` on `<lustrous-icon-button>`, keep touch targets `≥ 44×44px`, and include `lustrousBase`, `lustrousFocusRing`, and `lustrousStateLayer` on custom interactive elements.
+6. **Event Binding Semantics (`v0.8.0+`):** Attach `@lustrous-*` listeners directly on the emitting element (`bubbles: false, composed: false`), so nested controls never collide with ancestor containers (`<lustrous-tabs>`, `<lustrous-dialog>`, `<lustrous-sidebar>`). Use native `input` / `change` for `<form>`-level delegation, and guard container handlers with `if (e.target !== e.currentTarget) return;` when targeting `v0.7.x` or custom bubbling events.

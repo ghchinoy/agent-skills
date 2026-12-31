@@ -11,6 +11,9 @@ import "@ghchinoy/lustrous-lit/components/lustrous-icon-button";
 import "@ghchinoy/lustrous-lit/components/lustrous-side-panel";
 import "@ghchinoy/lustrous-lit/components/lustrous-sidebar";
 import "@ghchinoy/lustrous-lit/components/lustrous-text";
+import { activity, registerLustrousIcons, rocketLaunch, settings } from "@ghchinoy/lustrous-lit/icons";
+
+registerLustrousIcons({ activity, rocketLaunch, settings });
 
 @customElement("app-workspace-shell")
 export class AppWorkspaceShell extends LustrousElement {

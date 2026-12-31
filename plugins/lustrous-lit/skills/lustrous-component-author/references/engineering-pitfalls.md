@@ -12,7 +12,7 @@ Value-bearing controls must participate natively in `<form>`, `new FormData(form
 - Set `delegatesFocus: true` in `shadowRootOptions` so clicking `<label>` or calling `element.focus()` focuses the inner interactive control and validation popups anchor accurately.
 - Capture `defaultValue` (via `this.getAttribute("value") ?? this.value`) or `defaultChecked` (`this.hasAttribute("checked")`) inside `connectedCallback()` so `form.reset()` restores initial markup state.
 - Call `this.internals?.setFormValue(...)` and `this.internals?.setValidity(...)` in `willUpdate()` whenever `value`, `checked`, or `required` changes.
-- Dispatch composed `input` on live edits, `change` on commit, and `lustrous-change` (`{ bubbles: true, composed: true, detail }`).
+- Dispatch composed `input` on live edits, light-DOM-bubbling `change` (`{ bubbles: true }`) on commit for `<form>` delegation, and non-bubbling `lustrous-change` (`{ bubbles: false, composed: false, detail }`).
 
 ---
 
@@ -43,13 +43,19 @@ Unlike `<dialog>.showModal()`, the Popover API does not make background content 
 1. Snapshot each outside `document.body` child's existing `inert` boolean and `getAttribute("aria-hidden")` before setting `sibling.inert = true` and `sibling.setAttribute("aria-hidden", "true")`.
 2. Restore the exact prior values in both `releaseModalLock()` and `disconnectedCallback()` so removing an open overlay never leaves the document permanently inert.
 
-### D. Layered Close & Toggle Guards
-Because `lustrous-toggle` and `lustrous-close-request` bubble across shadow boundaries (`bubbles: true, composed: true`), any component wrapping an inner `<lustrous-modal>`, `<lustrous-bottom-sheet>`, `<lustrous-popover>`, or `<lustrous-menu>` **must** guard listeners:
+### D. Non-Bubbling `lustrous-*` Events & Explicit Wrapper Forwarding
+Public `lustrous-*` events (`lustrous-change`, `lustrous-toggle`, `lustrous-action`, `lustrous-close-request`, etc.) dispatch with `{ bubbles: false, composed: false }` (matching native `<details>` `toggle` and `<dialog>` `close`) so nested controls never collide with ancestor containers. When a composite component wraps an inner `<lustrous-modal>`, `<lustrous-bottom-sheet>`, or `<lustrous-dialog>`, explicitly forward cancelable events and keep the `e.target !== e.currentTarget` guard as defense-in-depth:
 
 ```ts
-private onInnerCloseRequest(e: CustomEvent) {
+private onInnerCloseRequest(e: CustomEvent<{ reason: string }>) {
   if (e.target !== e.currentTarget) return;
-  this.open = false;
+  const ev = new CustomEvent("lustrous-close-request", {
+    detail: e.detail,
+    bubbles: false,
+    composed: false,
+    cancelable: true,
+  });
+  if (!this.dispatchEvent(ev)) e.preventDefault();
 }
 ```
 

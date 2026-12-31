@@ -35,6 +35,10 @@
       import "@ghchinoy/lustrous-lit/components/lustrous-text-input/lustrous-text-input.js";
       import "@ghchinoy/lustrous-lit/components/lustrous-button/lustrous-button.js";
       import { showSnack } from "@ghchinoy/lustrous-lit/components/lustrous-snackbar/lustrous-snackbar.js";
+      import { bolt } from "@ghchinoy/lustrous-lit/icons/bolt.js";
+      import { registerLustrousIcons } from "@ghchinoy/lustrous-lit/icons/runtime.js";
+
+      registerLustrousIcons({ bolt });
 
       document.getElementById("deploy")?.addEventListener("click", () => {
         const name = document.getElementById("service").value;
