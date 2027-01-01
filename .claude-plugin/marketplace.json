@@ -213,8 +213,10 @@
     {
       "name": "flutter-ui-craft",
       "source": "./plugins/flutter-ui-craft",
-      "description": "Flutter UI craft, accessibility, and desktop HIG compliance suite grounded in the 3-layer Flutter design canon (Material Design 3 Adaptive, docs.flutter.dev accessibility/adaptive guidelines, and platform-native HIGs). Pairs deterministic Dart/XIB static scanning and WCAG contrast math with official dart mcp-server runtime inspection and headless WidgetTester oracles.",
+      "description": "Flutter UI craft, accessibility, and desktop HIG suite grounded in the 3-layer Flutter design canon (Material Design 3 Adaptive, docs.flutter.dev accessibility/adaptive guidelines, and platform-native HIGs). Includes visual/accessibility foundations, desktop HIG ergonomics, deterministic Dart/XIB static scanning, WCAG contrast math, official dart mcp-server runtime inspection, and headless WidgetTester oracles.",
       "skills": [
+        "./plugins/flutter-ui-craft/skills/flutter-foundations",
+        "./plugins/flutter-ui-craft/skills/flutter-desktop-hig",
         "./plugins/flutter-ui-craft/skills/flutter-ui-reviewer"
       ]
     },

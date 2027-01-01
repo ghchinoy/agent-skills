@@ -22,7 +22,8 @@ This skill focuses on **deterministic UI craft, accessibility, color contrast, a
 - **Official Skills (install alongside this plugin for feature scaffolding):**
   - **`flutter/agent-plugins`** (`npx skills add flutter/agent-plugins --skill '*' --agent universal --yes`) — Use for responsive layout scaffolding, `GoRouter` navigation, `BLoC` state management, `json_serializable`, widget test authoring, and `flutter-fix-layout-issues`.
   - **`dart-lang/skills`** (`npx skills add dart-lang/skills --skill '*' --agent universal --yes`) — Use for Dart unit test authoring, static analysis remediation, pattern matching, and package dependency resolution.
-- **Companion Plugins in `agent-skills`:**
+- **Sibling & Companion Skills in `agent-skills`:**
+  - Pair with sibling [`flutter-foundations`](../flutter-foundations/SKILL.md) (theming, WCAG AA dynamic color tokens, `Semantics`, Reduce Motion, High Contrast) and [`flutter-desktop-hig`](../flutter-desktop-hig/SKILL.md) (`PlatformMenuBar` parity, `MainMenu.xib`, `macos_ui`/`fluent_ui`/`yaru`, keyboard focus).
   - Pair with **`flutter-jank-assessor`** (`flutter-performance`) for cold-start, rebuild blast radius, `build()` I/O, and memory leak audits.
   - Pair with **`macos-hig-reviewer`** (`macos-hig`) when auditing outer native macOS window chrome, Liquid Glass, or compiled `.app` bundles on macOS.
   - Pair with **`design-composition-assessor`** (`visual-design`) for pixel-grounded screenshot composition critiques.

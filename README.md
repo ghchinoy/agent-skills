@@ -8,7 +8,7 @@ Welcome to the `agent-skills` repository. This repository packages specialized e
 
 ## Available Plugins & Skills
 
-The repository is organized into 20 thematic plugins under `plugins/`:
+The repository is organized into 23 thematic plugins under `plugins/`:
 
 ### 1. 🎤 AI Pop (`plugins/ai-pop`)
 *Virtual music artist production suite: lore planning, audio synthesis, visual design, and web player compilation.*
@@ -21,6 +21,7 @@ The repository is organized into 20 thematic plugins under `plugins/`:
 
 ### 2. 🖥️ macOS HIG (`plugins/macos-hig`)
 *macOS Human Interface Guidelines assistance and code reviewers.*
+- **`macos-hig-foundations`**: Visual and accessibility foundations for macOS applications (macOS 26+ Liquid Glass, materials, semantic colors, Dark Mode, SF Pro/Mono typography, SF Symbols, VoiceOver, and Full Keyboard Access).
 - **`macos-hig-layout`**: Guidelines for displays, ergonomics, multiple window states, and idiomatic SwiftUI `.windowResizability` limits.
 - **`macos-hig-interaction`**: Guidelines for Menu Bar implementations (via SwiftUI `.commands`), Dock context menus, and high-precision inputs like `.onHover`.
 - **`macos-hig-reviewer`**: Analyzes projects against Apple's Human Interface Guidelines, including custom `SwiftLint` rules to enforce macOS architectures.
@@ -41,6 +42,9 @@ The repository is organized into 20 thematic plugins under `plugins/`:
 - **`editorial-report-artifact`**: Authors standalone, zero-dependency HTML technical experiment records, benchmark ablations, and architecture briefings with warm editorial design tokens (`--ivory`/`--clay`/`--olive`), offline mathematical typography (`.math`), inline SVG schematics, interactive pipeline explorers, and automated LaTeX/Markdown bleed linting (`scripts/lint-html-artifact.py`).
 - **`node-security-audit`**: Audits and remediates Node.js runtime, npm/pnpm/yarn dependency, and GitHub Actions supply-chain vulnerabilities across local and remote GitHub repositories while preserving exact-pin test suites (`scripts/discover-node-repos.sh`, `scripts/scan-remote-repos.mjs`, `scripts/audit-repo.mjs`).
 - **`go-security-audit`**: Audits and upgrades Go modules (`go.mod`/`go.sum`), triages `govulncheck` call-graph vs. module-level vulnerabilities, and verifies `Dockerfile` Go toolchain alignment, OS package security patching, and `.gcloudignore` hygiene (`scripts/audit-go-repo.mjs`).
+- **`python-security-audit`**: Audits Python dependencies, lockfiles, and container runtimes via isolated `uvx pip-audit`, verifies `Dockerfile` ↔ CI ↔ `pyproject.toml` Python version parity, enforces `uv`-derived requirements provenance, and checks `.dockerignore`/`.gcloudignore` and Buildx container hygiene (`scripts/audit-python-repo.sh`).
+- **`app-security-hardening`**: Audits web applications, API backends, and cloud control planes for application-layer trust-boundary and behavioral invariants (fail-closed auth defaults, cloud dev-bypass guards, cryptographic proxy JWT verification, read-only impersonation, CWE-863 lifecycle revocation symmetry, and transport-level testing).
+- **`frontend-resilience-a11y`**: Audits React/Vite/TypeScript SPAs and web dashboards for async race conditions (`AbortController` and sequence guards), stale-state mutation safety, hardened `fetch` JSON/204 handling, React `ErrorBoundary` recovery, write-only modal secret cleanup, and WCAG 2.2 Level A/AA accessibility primitives.
 - **`repo-health-audit`**: Polyglot orchestrator for holistic repository code health, security, and dependency upgrade passes across Go, Node/TypeScript, Python, Swift/macOS, Rust, Dockerfiles, and GitHub Actions. Auto-detects stacks, lockstep version markers, git sync/dirty state, and `--outdated` dependency freshness (`scripts/detect-stack.mjs`), delegates to specialist audit/readability skills, triages P0/P1/P2 upgrades, and choreographs safe releases and Before/After scorecards.
 - **`arxiv-preprint-authoring`**: Outlines, writes, packages, and deterministically validates arXiv-style academic preprints (`paper.md`, `@preview/arkheion:0.1.2` `paper.typ`, `data/*.csv`, and semantic Luminous Graphviz `.dot` diagrams) following the `arXiv:2610.28380` empirical narrative blueprint and Syntaxis house-style clarity rules (`scripts/validate_preprint.py`).
 - **`oss-contribution-audit`**: Read-only GitHub open-source contribution auditor powered by `gh api graphql` (`scripts/audit-contributions.mjs`) with four composable modes: open upstream PR/issue status triage (conflicts, CI, reviews, last commenter), fork and dangling branch hygiene (un-PR'd commits, empty branches, squash-merge cross-referencing, cleanup candidates), fuzzy discovery across PRs/issues/forks/stars, and public/private contribution impact ledgers.
@@ -122,6 +126,20 @@ The repository is organized into 20 thematic plugins under `plugins/`:
 *Orchestrates human + coding-agent collaboration with Google Stitch Loop workspaces: repo pinning (`.stitch.json`), upfront workspace guardrail skills and solution spec patching, insight triage and wave planning, full-diff batch PR review and conflict-safe landing, branch hygiene, and CLI feedback.*
 - **`stitch-loop-workflow`**: End-to-end playbook for working with Google Stitch Loop across GitHub repositories — workspace discovery and `.stitch.json` pinning, consolidated `<repo>-guardrails` workspace skills (`references/workspace-guardrails-template.md`), solution `specMarkdown` patching, insight triage (`stitch_dismiss`), conflict-minimized wave ordering, untruncated batch PR review and symbol-safe merging (`references/pr-review-and-landing-playbook.md`), stale branch cleanup, and `stitch feedback`.
 
+### 21. 🖼️ Visual Design (`plugins/visual-design`)
+*Cross-platform visual composition, design language coherence, and UI pattern assessment: evaluates spatial pane budgets, single-source control placement, surface restraint, typography measure, destructive-action isolation, and pixel-grounded screenshot audits.*
+- **`design-composition-assessor`**: Assesses visual composition (`C1`–`C8`), design-language coherence, spatial pane budgets, surface hierarchy, and UI pattern selection across desktop and web applications using code, `DESIGN.md` tokens, and rendered screenshots (`scripts/audit_screenshot_metrics.py`).
+
+### 22. 🦋 Flutter UI Craft (`plugins/flutter-ui-craft`)
+*Flutter UI craft, WCAG 2.1 AA accessibility, and desktop HIG suite grounded in the 3-layer Flutter design canon (Material Design 3 Adaptive, `docs.flutter.dev` accessibility/adaptive guidelines, and platform-native HIGs for macOS/`macos_ui`, Windows/`fluent_ui`, and Linux/`yaru`). Complements official `flutter/agent-plugins`, `dart-lang/skills`, and `dart mcp-server`.*
+- **`flutter-foundations`**: Visual, theming, adaptive window-size layout, typography, and accessibility foundations (`ColorScheme`/`ThemeExtension`/`CupertinoDynamicColor` WCAG AA pairs, tabular numerals, duplicate-free `Semantics`, Reduce Motion, High Contrast, and Full Keyboard Access).
+- **`flutter-desktop-hig`**: Cross-platform desktop HIG ergonomics covering macOS `PlatformMenuBar` parity (active `Edit` text intents + zero-rebuild-storm `ValueNotifier` scoping), `MainMenu.xib` (`Settings…`, `minSize <= 800pt`), `macos_ui`/`fluent_ui`/`yaru` patterns, keyboard focus, and precision pointer/context menus.
+- **`flutter-ui-reviewer`**: 3-tier Flutter UI & accessibility compliance reviewer combining a zero-dep Dart/XIB/`.app` static scanner (`scripts/audit_flutter_ui.py`), WCAG/M3/HIG contrast calculator with Flutter `0xAARRGGBB` support (`scripts/check_contrast.py`), strict `dart analyze` + optional `dcm`, live `dart mcp-server` runtime inspection, and a drop-in headless `WidgetTester` oracle (`assets/ui_oracle_test.dart`).
+
+### 23. ⚡ Flutter Performance (`plugins/flutter-performance`)
+*Flutter and Dart launch-time, steady-state frame-budget (60Hz/120Hz), rebuild blast-radius, and memory-leak assessment. Complements official `flutter/agent-plugins`, `dart-lang/skills`, `dart mcp-server`, and `leak_tracker_flutter_testing`.*
+- **`flutter-jank-assessor`**: 3-tier performance reviewer finding synchronous I/O in `main()`/`build()`, root `ListenableBuilder` rebuild storms, eager `SingleChildScrollView`+`Column` lists, Impeller/`saveLayer()` raster hot loops, undisposed `State` controllers, and missing strict analyzer checks. Pairs a zero-dep Python scanner (`scripts/audit_flutter_perf.py`) and `StartupTimeline.dart` instrumentation with `dart mcp-server` profiling, `leak_tracker_flutter_testing`, and `integration_test` frame-budget oracles (`assets/perf_oracle_test.dart`).
+
 ---
 
 ## Installation & Usage
@@ -176,9 +194,9 @@ git clone https://github.com/ghchinoy/agent-skills.git
 gemini skills link ./agent-skills/plugins/beads-workflow/skills/bd-dolt-troubleshooter
 ```
 
-### Using via Antigravity (`agy`)
+### Using via Antigravity (`agy` CLI & Desktop App)
 
-Register the local `plugins/` directory in `~/.gemini/config/plugins.json` using an **absolute path** so Antigravity discovers all plugins and future additions live from source with no copy step:
+Register the local `plugins/` directory in `~/.gemini/config/plugins.json` (the shared global config directory read by **both `agy` CLI and the Antigravity desktop app**) using an **absolute path** so all plugins and future additions load live from source with no copy or sync step:
 
 ```bash
 git clone https://github.com/ghchinoy/agent-skills.git ~/projects/agent-skills
@@ -196,8 +214,8 @@ git clone https://github.com/ghchinoy/agent-skills.git ~/projects/agent-skills
 
 > **Notes:**
 > - Use an **absolute path** in `~/.gemini/config/plugins.json` (tilde `~/` expansion is not applied by runtime discovery).
-> - Edits to `SKILL.md`, `scripts/`, and `references/` are read live off disk; new skills and plugins added under `plugins/` are discovered automatically on session start or reload.
-> - `agy plugin list` only lists plugins located directly inside `~/.gemini/config/plugins/`. If you want per-plugin CLI management (`agy plugin list` / `enable` / `disable`) for a single plugin, install or symlink it directly:
+> - **Syncing updates:** With `plugins.json` or symlinks, no separate sync command is needed — run `git pull` and start a new session (or run `agy server restart` if a shared `agy` server is active) to pick up updated skills and newly added plugins automatically. Only static copies created with `agy plugin install` require re-running `agy plugin install` after updates.
+> - `agy plugin list` only lists plugins located directly inside `~/.gemini/config/plugins/`. If you want per-plugin CLI/UI management (`agy plugin list` / `enable` / `disable`) for a single plugin, install or symlink it directly:
 
 ```bash
 # Install a single plugin globally (copied into ~/.gemini/config/plugins/)
