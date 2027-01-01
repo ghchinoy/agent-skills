@@ -1,0 +1,47 @@
+# Reference strict analysis_options.yaml for Flutter UI craft & reliability.
+# Merge relevant entries into your project's analysis_options.yaml.
+# Pairs with `dart analyze` (or `dart mcp-server`'s `analyze_files`).
+# For custom AST rules (e.g., undisposed controllers), prefer Dart 3.10+ native
+# Analyzer Plugins (such as `saropa_lints`) or optional DCM (`dcm analyze`).
+
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  errors:
+    use_build_context_synchronously: error
+    unawaited_futures: warning
+    cancel_subscriptions: error
+    close_sinks: error
+
+linter:
+  rules:
+    # Const & widget rebuild hygiene
+    - prefer_const_constructors
+    - prefer_const_constructors_in_immutables
+    - prefer_const_declarations
+    - prefer_const_literals_to_create_immutables
+    - avoid_unnecessary_containers
+    - sized_box_for_whitespace
+    - use_colored_box
+    - use_decorated_box
+    - use_key_in_widget_constructors
+    - sort_child_properties_last
+
+    # Async, lifecycle & leak safety
+    - unawaited_futures
+    - discarded_futures
+    - cancel_subscriptions
+    - close_sinks
+    - use_build_context_synchronously
+    - avoid_slow_async_io
+
+    # Readability & type safety
+    - always_declare_return_types
+    - directives_ordering
+    - prefer_final_fields
+    - prefer_final_locals
+    - avoid_print

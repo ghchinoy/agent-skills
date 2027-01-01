@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "flutter-performance",
+  "version": "1.0.0",
+  "description": "Flutter and Dart application performance assessment: cold-start first-frame readiness, synchronous I/O in main()/build(), widget rebuild blast radius, lazy-list and Impeller raster hygiene, controller/subscription leak detection, dart mcp-server runtime inspection, leak_tracker_flutter_testing, and integration_test frame-budget oracles.",
+  "author": {
+    "name": "ghchinoy",
+    "url": "https://github.com/ghchinoy"
+  },
+  "repository": "https://github.com/ghchinoy/agent-skills",
+  "license": "Apache-2.0",
+  "keywords": ["flutter", "dart", "performance", "jank", "impeller", "profiling", "devtools", "leak-tracker", "mcp"]
+}

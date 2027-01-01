@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "flutter-ui-craft",
+  "version": "1.0.0",
+  "description": "Flutter UI craft, accessibility, and desktop HIG compliance suite grounded in the 3-layer Flutter design canon (Material Design 3 Adaptive, docs.flutter.dev accessibility/adaptive guidelines, and platform-native HIGs such as Apple macOS HIG/macos_ui, Fluent 2, and GNOME HIG). Pairs deterministic Dart/XIB static scanning and WCAG contrast math with official dart mcp-server runtime inspection and headless WidgetTester oracles.",
+  "author": {
+    "name": "ghchinoy",
+    "url": "https://github.com/ghchinoy"
+  },
+  "repository": "https://github.com/ghchinoy/agent-skills",
+  "license": "Apache-2.0",
+  "keywords": ["flutter", "dart", "ui", "accessibility", "wcag", "material3", "desktop", "macos", "hig", "mcp"]
+}

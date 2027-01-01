@@ -209,6 +209,22 @@
       "skills": [
         "./plugins/visual-design/skills/design-composition-assessor"
       ]
+    },
+    {
+      "name": "flutter-ui-craft",
+      "source": "./plugins/flutter-ui-craft",
+      "description": "Flutter UI craft, accessibility, and desktop HIG compliance suite grounded in the 3-layer Flutter design canon (Material Design 3 Adaptive, docs.flutter.dev accessibility/adaptive guidelines, and platform-native HIGs). Pairs deterministic Dart/XIB static scanning and WCAG contrast math with official dart mcp-server runtime inspection and headless WidgetTester oracles.",
+      "skills": [
+        "./plugins/flutter-ui-craft/skills/flutter-ui-reviewer"
+      ]
+    },
+    {
+      "name": "flutter-performance",
+      "source": "./plugins/flutter-performance",
+      "description": "Flutter and Dart application performance assessment: cold-start first-frame readiness, synchronous I/O in main()/build(), widget rebuild blast radius, lazy-list and Impeller raster hygiene, controller/subscription leak detection, dart mcp-server runtime inspection, leak_tracker_flutter_testing, and integration_test frame-budget oracles.",
+      "skills": [
+        "./plugins/flutter-performance/skills/flutter-jank-assessor"
+      ]
     }
   ]
 }
