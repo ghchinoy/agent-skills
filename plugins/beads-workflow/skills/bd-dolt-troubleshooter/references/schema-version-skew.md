@@ -51,9 +51,31 @@ gate itself (see the dirty-working-set trap below). Snapshot GCS prefixes (`gclo
 cp -R .beads/dolt /tmp/bd-raw-snapshot-$(date +%Y%m%d-%H%M%S)
 ```
 
-> **`BD_SMART_GATE` (`#4516`) quirk in `bd v1.5.1`:** Running `bd dolt remote list` on an unmigrated workspace may print `Smart gate (BD_SMART_GATE): auto-applying N pending deterministic schema migrations...`, yet on `v66->v75` immediately fails with the explicit-consent error, and on `v74->v75` still leaves migration `0075` unapplied until `bd migrate schema --force`. Do not rely on `BD_SMART_GATE`; always run explicit `bd migrate schema --force`.
+> **`BD_SMART_GATE` (`#4516`) quirk in `bd v1.5.1`:** Running `bd dolt pull` or `bd dolt remote list` on an unmigrated workspace may print `Smart gate (BD_SMART_GATE): auto-applying N pending deterministic schema migrations...`, yet on `v66->v75` immediately fail with the explicit-consent error, and on `v74->v75` still leave migration `0075` unapplied until `bd migrate schema --force`. Do not rely on `BD_SMART_GATE`; inspect remote schema read-only via SQL below, then run explicit `bd migrate schema --force`.
 >
 > **Repos with `dolt.auto-start: false`:** Start the Dolt server manually before migrating — in sandboxed shells, unset proxy variables so loopback server checks don't fail (`env -u HTTP_PROXY -u HTTPS_PROXY bd dolt start`).
+
+### Inspecting Remote Schema Read-Only When `BD_SMART_GATE` Blocks `bd dolt pull`
+
+Before running `--force` on an unmigrated workspace, verify directly whether the target remote (check `bd dolt remote list` — in multi-remote Case B repos this may be `beads-run` rather than `origin`) is still at the old schema or was already migrated by another machine. Talk straight to the running `dolt sql-server` (bypassing `bd`'s schema gate without modifying local branches):
+
+```bash
+PORT=$(cat .beads/dolt-server.port)
+DB=$(python3 -c "import json; print(json.load(open('.beads/metadata.json'))['dolt_database'])")
+REMOTE=origin   # or your named GCS remote, e.g. beads-run
+
+DOLT_CLI_PASSWORD="" dolt --host 127.0.0.1 --port "$PORT" --user root --no-tls sql -q "
+USE $DB;
+CALL DOLT_FETCH('$REMOTE');
+SELECT 'LOCAL'  AS src, MAX(version) AS max_ver FROM schema_migrations;
+SELECT 'REMOTE' AS src, MAX(version) AS max_ver FROM schema_migrations AS OF '$REMOTE/main';
+SELECT 'LOCAL_ISSUES'  AS src, COUNT(*) AS cnt, MAX(updated_at) AS max_upd FROM issues;
+SELECT 'REMOTE_ISSUES' AS src, COUNT(*) AS cnt, MAX(updated_at) AS max_upd FROM issues AS OF '$REMOTE/main';
+"
+```
+
+- If `REMOTE` is already at `75`, do **not** run `bd migrate schema --force` — pull (`bd dolt pull --remote "$REMOTE"`) or adopt (`bd bootstrap --yes`).
+- If `REMOTE` is still at the older version (e.g., `66`) and matches local ancestry, proceed as the designated migrator below.
 
 **Fix — apply once on primary, push, then pull on all clones:**
 
@@ -64,21 +86,42 @@ cp -R .beads/dolt /tmp/bd-raw-snapshot-$(date +%Y%m%d-%H%M%S)
 #    SQL table migrations (e.g. up to v75 + clone-local v32). Always run
 #    `bd migrate schema --force` FIRST (also recomputes is_blocked), and then
 #    `bd migrate --force --yes` to update the metadata stamp.
+bd dolt remote list                           # verify exact remote name FIRST (e.g. `origin` vs `beads-run`)
+bd dolt pull --remote <remote>                # integrate latest remote commits BEFORE migrating
 bd migrate schema --force                     # applies SQL table migrations (vX → v75)
 bd migrate --force --yes                      # updates Dolt metadata version stamp
 bd vc commit -m "chore(bd): commit config working set" 2>/dev/null || true
 bd recompute-blocked --json                   # idempotent blocked-flag verification
-bd hooks install --force                      # updates git hooks to match the new bd version
-bd migrate --inspect       # confirm Schema Version is now vY and Registered Migrations: 0
-bd dolt remote list        # verify remote names before pushing (Case B GCS may be e.g. `beads-run`, not `origin`)
-bd dolt push               # or: bd dolt push --remote <gcs-remote-name> (avoid pushing test remotes like `fishfood`)
+bd hooks install --force                      # updates hooks; check `git status` if repo tracks .beads/hooks/*
+bd migrate --inspect                          # confirm Schema Version is now vY and Registered Migrations: 0
+bd dolt push --remote <remote>                # for large GCS pushes (>5m0s), prepend BEADS_CLI_TRANSFER_TIMEOUT=15m
 
 # 2. On every other clone (including the machine running the watcher):
-bd dolt pull               # pull the migrated schema from remote
+bd dolt pull --remote <remote>                # pull the migrated schema from remote
 
 # 3. Restart the watcher / newer-version bd client
 #    It will now open successfully at the new schema version.
 ```
+
+### Large Cloud Remote Push Timeouts (`BEADS_CLI_TRANSFER_TIMEOUT`)
+
+**Symptom:** Pushing a large migrated database (e.g., hundreds of issues + 9 schema migrations rewriting chunk tables into tens of MB of `.darc`/`.darc.records` blobs) to a GCS remote aborts after 5 minutes:
+
+```text
+Error: dolt push to "<remote>" timed out after 5m0s (override with BEADS_CLI_TRANSFER_TIMEOUT=<duration>;
+large transfers to cloud remotes can run long, and a busy dolt sql-server serving the database directory can stall CLI transfers)
+```
+
+**Important gotchas & diagnosis:**
+1. **`BEADS_CLI_TRANSFER_TIMEOUT` requires a Go duration unit:** Pass `15m` or `900s` — **not** bare `300` (unitless integers are rejected/fall back, and `300s` is already the `5m0s` default that just timed out):
+   ```bash
+   BEADS_CLI_TRANSFER_TIMEOUT=15m bd dolt push --remote <remote>
+   ```
+2. **Verify whether chunks are landing in GCS vs. stalled:** Timed-out pushes often upload multi-megabyte `.darc`/`.darc.records` objects right up to the deadline before failing to flip `manifest` (leaving unreferenced objects in the bucket while `manifest` keeps its old timestamp). Check live object timestamps:
+   ```bash
+   gcloud storage ls -l gs://<bucket>/<project>/ | sort -k2 | tail -n 10
+   ```
+3. **If `15m` still stalls or times out:** Pause any local watcher/agent polling that repo's `dolt sql-server` (a busy server can stall CLI transfers), optionally compact local storage with `dolt gc` while the server is stopped, restart (`bd dolt start`), and retry `BEADS_CLI_TRANSFER_TIMEOUT=15m bd dolt push --remote <remote>`.
 
 **Trap: migration blocked by a dirty working set (chicken-and-egg with `bd
 dolt commit`).** If the `issues` table (or any table) has uncommitted Dolt

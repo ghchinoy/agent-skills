@@ -1,11 +1,11 @@
 ---
 name: bd-dolt-troubleshooter
-description: Diagnose and repair beads (bd) Dolt backend issues — fresh-clone missing server-mode databases and bootstrap misplacement, cross-era legacy workspaces (v0.55–v0.62 to v1.3+), engine-mode mismatches, DATABASE MISMATCH repo-ID errors, corrupt auto-backups reverting writes, dolt sql-server lock contention, hook-timeout stash-wipes, orphaned servers, tracked credential keys, disabled GCS remotes, and schema skew (remote migration blocks, v1.5+ explicit-consent refusals, missing storage_class/arrival_seq columns, client behind DB). Use when bd won't start, database "<name>" is not found on Dolt server, daemon-error exists, writes revert, issues.jsonl is out of sync, untracked files vanish on commit, or bd fails with "legacy Dolt server workspace", "refusing to auto-apply pending schema migrations", "will not migrate it automatically", "without explicit consent", "run bd migrate schema", or "does not have column storage_class".
+description: Diagnose and repair beads (bd) Dolt backend issues — fresh-clone missing server-mode DBs, cross-era legacy workspaces (v0.55–v0.62 to v1.3+), engine-mode mismatches, DATABASE MISMATCH repo-ID errors, corrupt auto-backups reverting writes, dolt sql-server lock contention, hook-timeout stash-wipes, orphaned servers, tracked credential keys, multi-remote GCS mismatches, push timeouts (BEADS_CLI_TRANSFER_TIMEOUT), and schema skew (v1.5+ explicit-consent refusals, missing storage_class/arrival_seq columns, client behind DB). Use when bd won't start, database is not found on Dolt server, writes revert, issues.jsonl is out of sync, untracked files vanish, dolt push times out after 5m0s or rejects non-fast-forward, or bd fails with "legacy Dolt server workspace", "refusing to auto-apply pending schema migrations", "will not migrate it automatically", "without explicit consent", "run bd migrate schema", or "does not have column storage_class".
 license: Apache-2.0
 compatibility: Requires the `bd` (beads) CLI and a repo with a `.beads/` directory using the Dolt backend. Diagnostic scripts are POSIX sh; tested on macOS and Linux.
 metadata:
   author: ghchinoy
-  version: "1.11.0"
+  version: "1.12.0"
 ---
 
 # bd / Dolt Troubleshooter
@@ -29,9 +29,10 @@ When `bd` refuses to open with:
 - Or when `.beads/.local_version` was already stamped with the new CLI version so `bd list` skips the gate prompt and fails directly with `Error: search count issues: Error 1105 (HY000): table "i" does not have column "storage_class"`:
 
 1. **Check with the human operator**: Confirm whether another clone has already migrated and pushed.
-2. **Run `bd dolt pull`**: Check if the remote already has the migrated schema. If `bd dolt pull` fails with `no common ancestor`, **stop** and follow `references/recovery-playbook.md` → **Case K** to compare local `main` vs `origin/main` via read-only SQL before migrating or force-pushing.
-   - **Do NOT rely on `BD_SMART_GATE` (`#4516`) in `bd v1.5+`:** Commands like `bd dolt remote list` on an unmigrated workspace may print `Smart gate (BD_SMART_GATE): auto-applying N pending deterministic schema migrations...`, yet on `v66->v75` immediately fail with the explicit-consent error and on `v74->v75` still leave migration `0075` unapplied. Always run explicit `bd migrate schema --force`.
-3. **Verify `dolt >= 2.6.0` (e.g., `v2.9.1`) and server state for `bd v1.4+`**: In server mode, `bd v1.4+` refuses `dolt < 2.6.0`. Upgrade `dolt` and restart this repo's server (`bd dolt stop && bd dolt start`) before migrating. If the repo sets `dolt.auto-start: false` (e.g., `knot-discover`), start the server manually — and in sandboxed shells unset proxy vars first (`env -u HTTP_PROXY -u HTTPS_PROXY bd dolt start`).
+2. **Inspect remotes FIRST, then pull the right remote**: Run `bd dolt remote list` before pulling. On multi-remote repos where GCS is a named remote (e.g., `beads-run`, not `origin`), bare `bd dolt pull` pulls `origin` and misses GCS (causing `bd dolt push --remote beads-run` to fail `non-fast-forward` right after `Pull complete.`) — pass `--remote <gcs-remote>`.
+   - If `bd dolt pull` fails with `no common ancestor`, **stop** and follow `references/recovery-playbook.md` → **Case K** to compare local `main` vs remote via read-only SQL before migrating or force-pushing.
+   - **Do NOT rely on `BD_SMART_GATE` (`#4516`) in `bd v1.5+`:** Commands like `bd dolt pull` or `bd dolt remote list` on an unmigrated workspace may print `Smart gate (BD_SMART_GATE): auto-applying N pending deterministic schema migrations...`, yet on `v66->v75` immediately fail with the explicit-consent error (and on `v74->v75` leave `0075` unapplied). When `BD_SMART_GATE` blocks `bd dolt pull`, inspect remote schema read-only via `DOLT_CLI_PASSWORD="" dolt --host 127.0.0.1 --port <port> --user root --no-tls sql` (`CALL DOLT_FETCH('<remote>')` + `SELECT MAX(version) FROM schema_migrations AS OF '<remote>/main'`) — see `references/schema-version-skew.md` — before migrating or adopting.
+3. **Verify `dolt >= 2.6.0` (e.g., `v2.9.1`) and server state for `bd v1.4+`**: In server mode, `bd v1.4+` refuses `dolt < 2.6.0`. Upgrade `dolt` (note: Homebrew upgrades prompt interactively `[y/n]`, and sibling repos' running `dolt sql-server` processes remain on the old binary until restarted per repo) and restart this repo's server (`bd dolt stop && bd dolt start`) before migrating. If the repo sets `dolt.auto-start: false` (e.g., `knot-discover`), start the server manually — and in sandboxed shells unset proxy vars first (`env -u HTTP_PROXY -u HTTPS_PROXY bd dolt start`).
 4. **If this machine is the single designated migrator**:
    > Snapshot GCS prefixes (`gcloud storage cp -r gs://<bucket>/<project> ...`) or `.beads/dolt` **before** upgrading host `bd`. Newer `bd` (`1.4.2+`/`1.5.1`) fails `bd export --all` against `v66` DBs even with `BD_IGNORE_SCHEMA_SKEW=1` (`Error 1105: column arrival_seq could not be found`).
    ```bash
@@ -44,15 +45,13 @@ When `bd` refuses to open with:
    bd migrate --force --yes
    bd vc commit -m "chore(bd): commit config working set" 2>/dev/null || true
    bd recompute-blocked --json
-   bd hooks install --force
+   bd hooks install --force   # check `git status` if repo tracks .beads/hooks/* via core.hooksPath
    bd migrate --inspect
    bd doctor
-   # Inspect configured remotes BEFORE pushing:
-   # - If GCS is a non-origin remote (e.g. Case B: origin=git+https://..., beads-run=gs://...),
-   #   bare `bd dolt push` misses GCS — pass `--remote beads-run`.
-   # - If multiple remotes exist (e.g. origin + fishfood), target `origin` explicitly (`bd sync` / `--remote origin`).
+   # Target the exact remote verified in step 2; for large GCS uploads that exceed 5m0s,
+   # pass a Go duration WITH a unit (e.g., 15m, NOT bare 300):
    bd dolt remote list
-   bd dolt push                  # or: bd dolt push --remote <gcs-remote-name>
+   bd dolt push                  # or: BEADS_CLI_TRANSFER_TIMEOUT=15m bd dolt push --remote <gcs-remote-name>
    ```
 5. **If another clone already migrated**: Do NOT run `--force`. Run `bd bootstrap` to adopt the remote schema.
 
@@ -344,7 +343,7 @@ git commit -m "chore(bd): untrack corrupt dolt backup; resync issues.jsonl"
     Running `bd init` in a repository with a git `origin` remote (`git+ssh://...`) often auto-populates `.beads/config.yaml` (`sync.remote`) and Dolt's `origin` remote with the git SSH URL, causing `bd doctor` to warn `Dolt Remote vs Git Origin: 1 Dolt remote(s) match the git origin URL: origin`. **Never blindly run `bd config set dolt.local-only true` or `bd dolt remote remove origin`** without checking how the repo syncs:
     - Check `git ls-remote origin refs/dolt/*`, `git log -p -- .beads/config.yaml`, and sibling project configs (`grep -h -A1 "^sync:" ~/projects/*/.beads/config.yaml`) first.
     - **Federated via GCS (`origin`):** remove `dolt.local-only: true` from `.beads/config.yaml`, set `sync.remote: "gs://<bucket>/<project-id>"`, replace the Dolt `origin` remote (`bd dolt remote remove origin && bd dolt remote add origin gs://<bucket>/<project-id>`), and run `bd dolt push --no-adopt && bd sync`.
-    - **Multi-remote / Case B GCS federation:** Some repos keep `origin` on `git+https://...` and register GCS under a named remote (e.g., `beads-run` = `gs://...`), where bare `bd dolt push` / `bd sync` misses GCS — pass `--remote beads-run`. Conversely, repos with secondary/test remotes (e.g., `origin` + `fishfood`) should use targeted `bd sync` (`origin`) rather than pushing all remotes unintentionally.
+    - **Multi-remote / Case B GCS federation:** Some repos keep `origin` on `git+https://...` and register GCS under a named remote (e.g., `beads-run` = `gs://...`), where bare `bd dolt pull`, `bd dolt push`, and `bd sync` all target `origin` and miss GCS — always pair `bd dolt pull --remote beads-run` with `bd dolt push --remote beads-run` (avoiding surprise `non-fast-forward` rejections). Conversely, repos with secondary/test remotes (e.g., `origin` + `fishfood`) should use targeted `bd sync` (`origin`) rather than pushing all remotes unintentionally.
     - **Intentionally syncing via GitHub `refs/dolt/data`** (`git ls-remote origin refs/dolt/*` returns a ref and the project wants GitHub-backed Dolt sync): keep `origin` intact, document `refs/dolt/data` hygiene in `AGENTS.md` (`bd bootstrap` on fresh clones, single designated migrator, `bd export -o .beads/issues.jsonl` before git commits), and treat the `Dolt Remote vs Git Origin` warning in `bd doctor` as expected.
     - **Strictly local-only + git `issues.jsonl`:** run `bd dolt remote remove origin` and clean up the leftover empty `sync:` stub in `.beads/config.yaml` rather than setting `dolt.local-only: true` (which blocks future federation unless explicitly desired).
     - **Verify remotes with `bd dolt remote list`:** In server mode, `bd dolt show` may report `Remotes: (none)` even when a remote is registered in Dolt. Always confirm configured remotes with `bd dolt remote list`.

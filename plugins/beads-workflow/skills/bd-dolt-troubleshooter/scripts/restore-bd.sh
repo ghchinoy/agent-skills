@@ -75,13 +75,15 @@ install_from_release() {
         *)             return 1 ;;
     esac
 
+    local release_repo="gastownhall/beads"
+
     if [ "$target" = "latest" ]; then
-        if command -v gh >/dev/null 2>&1; then
-            tag="$(gh release view --repo steveyegge/beads --json tagName --jq '.tagName' 2>/dev/null || true)"
-        fi
-        if [ -z "$tag" ] && command -v curl >/dev/null 2>&1; then
-            tag="$(curl -fsSL https://api.github.com/repos/steveyegge/beads/releases/latest 2>/dev/null \
+        if command -v curl >/dev/null 2>&1; then
+            tag="$(curl -fsSL "https://api.github.com/repos/${release_repo}/releases/latest" 2>/dev/null \
                 | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+        fi
+        if [ -z "$tag" ] && command -v gh >/dev/null 2>&1; then
+            tag="$(gh release view --repo "$release_repo" --json tagName --jq '.tagName' 2>/dev/null || true)"
         fi
     else
         tag="$target"
@@ -97,12 +99,13 @@ install_from_release() {
     trap 'rm -rf "$tmpdir"' RETURN
 
     echo "==> Downloading official release binary (${tag}: ${asset})..."
-    if command -v gh >/dev/null 2>&1 && gh release download "$tag" --repo steveyegge/beads \
+    if command -v curl >/dev/null 2>&1 \
+        && curl -fsSL "https://github.com/${release_repo}/releases/download/${tag}/${asset}" -o "${tmpdir}/${asset}" \
+        && curl -fsSL "https://github.com/${release_repo}/releases/download/${tag}/checksums.txt" -o "${tmpdir}/checksums.txt"; then
+        :
+    elif command -v gh >/dev/null 2>&1 && gh release download "$tag" --repo "$release_repo" \
         -p "$asset" -p checksums.txt -D "$tmpdir" --clobber >/dev/null 2>&1; then
         :
-    elif command -v curl >/dev/null 2>&1; then
-        curl -fsSL "https://github.com/steveyegge/beads/releases/download/${tag}/${asset}" -o "${tmpdir}/${asset}" || return 1
-        curl -fsSL "https://github.com/steveyegge/beads/releases/download/${tag}/checksums.txt" -o "${tmpdir}/checksums.txt" || return 1
     else
         return 1
     fi
