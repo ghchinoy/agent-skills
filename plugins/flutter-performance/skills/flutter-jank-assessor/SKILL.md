@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires python3; works best with Dart SDK 3.9+ (dart mcp-server) and Flutter CLI.
 metadata:
   author: ghchinoy
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Flutter Jank & Performance Assessor
@@ -40,6 +40,7 @@ A launch-time, frame-budget, and memory-leak performance reviewer for Flutter ap
 - [`references/FLUTTER_PERF_CATALOG.md`](references/FLUTTER_PERF_CATALOG.md) — Complete `FLPF-*` anti-pattern → detection → fix catalog grounded in `docs.flutter.dev/perf/best-practices`.
 - [`references/StartupTimeline.dart`](references/StartupTimeline.dart) — Drop-in `dart:developer` `Timeline.startSync`/`finishSync` + deferred post-first-frame bootstrap helper.
 - [`scripts/audit_flutter_perf.py`](scripts/audit_flutter_perf.py) — Tier 1 zero-dependency Python 3 Dart lexical scanner + `analysis_options.yaml` strictness checker (`text`, `json`, `sarif`); verified by [`scripts/test_audit_flutter_perf.py`](scripts/test_audit_flutter_perf.py).
+- [`scripts/profile_flutter_trace.sh`](scripts/profile_flutter_trace.sh) — Tier 2 headless `flutter run --profile --trace-startup` / `flutter drive` runner and `start_up_info.json` + `timeline_summary.json` budget parser (`60Hz`/`120Hz`, `text`/`json`); verified by [`scripts/test_profile_flutter_trace.py`](scripts/test_profile_flutter_trace.py).
 - [`assets/analysis_options_perf.yaml`](assets/analysis_options_perf.yaml) — Strict performance & resource-lifecycle `analysis_options.yaml` template.
 - [`assets/perf_oracle_test.dart`](assets/perf_oracle_test.dart) — Tier 3 drop-in runtime oracle combining **`leak_tracker_flutter_testing`** (widget tests) and **`integration_test` `binding.traceAction()`** (frame-budget profiling).
 
@@ -73,10 +74,11 @@ A launch-time, frame-budget, and memory-leak performance reviewer for Flutter ap
 > Always measure frame timings and cold launch in **`--profile`** (or `--release`) mode on a real device — debug mode JIT/assertions distort performance metrics.
 
 1. Use **`dart mcp-server`** (`launch_app`, `dtd`, `vm_service`, `widget_inspector`, `get_runtime_errors`) to inspect widget rebuild scopes and catch runtime exceptions.
-2. Measure cold launch to first frame headlessly:
+2. Measure cold launch to first frame headlessly using the bundled tracer script:
    ```bash
-   flutter run --profile --trace-startup -d macos
-   # Writes build/start_up_info.json (engineEnterTimestampMicros, timeToFirstFrameMicros)
+   ./scripts/profile_flutter_trace.sh --mode startup --project /path/to/flutter_app --device macos --startup-budget-ms 1500
+   # Or summarize an existing start_up_info.json / timeline_summary.json offline:
+   ./scripts/profile_flutter_trace.sh --mode summarize --file build/timeline_summary.json --refresh-hz 120 --format json
    ```
 3. Open **Flutter DevTools** (Performance & Memory tabs) to inspect `Timeline` spans (instrumented with `references/StartupTimeline.dart`), UI vs Raster thread frame times, and heap retention.
 

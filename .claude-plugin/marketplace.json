@@ -213,17 +213,18 @@
     {
       "name": "flutter-ui-craft",
       "source": "./plugins/flutter-ui-craft",
-      "description": "Flutter UI craft, accessibility, and desktop HIG suite grounded in the 3-layer Flutter design canon (Material Design 3 Adaptive, docs.flutter.dev accessibility/adaptive guidelines, and platform-native HIGs). Includes visual/accessibility foundations, desktop HIG ergonomics, deterministic Dart/XIB static scanning, WCAG contrast math, official dart mcp-server runtime inspection, and headless WidgetTester oracles.",
+      "description": "Flutter UI craft, accessibility, desktop HIG, and macOS release suite grounded in the 3-layer Flutter design canon (Material Design 3 Adaptive, docs.flutter.dev accessibility/adaptive guidelines, and platform-native HIGs). Includes visual/accessibility foundations, desktop HIG ergonomics, deterministic Dart/XIB static scanning, WCAG contrast math, inside-out macOS signing/notarization auditing, official dart mcp-server inspection, and headless WidgetTester oracles.",
       "skills": [
         "./plugins/flutter-ui-craft/skills/flutter-foundations",
         "./plugins/flutter-ui-craft/skills/flutter-desktop-hig",
-        "./plugins/flutter-ui-craft/skills/flutter-ui-reviewer"
+        "./plugins/flutter-ui-craft/skills/flutter-ui-reviewer",
+        "./plugins/flutter-ui-craft/skills/flutter-macos-release"
       ]
     },
     {
       "name": "flutter-performance",
       "source": "./plugins/flutter-performance",
-      "description": "Flutter and Dart application performance assessment: cold-start first-frame readiness, synchronous I/O in main()/build(), widget rebuild blast radius, lazy-list and Impeller raster hygiene, controller/subscription leak detection, dart mcp-server runtime inspection, leak_tracker_flutter_testing, and integration_test frame-budget oracles.",
+      "description": "Flutter and Dart application performance assessment: cold-start first-frame readiness, synchronous I/O in main()/build(), widget rebuild blast radius, lazy-list and Impeller raster hygiene, controller/subscription leak detection, headless --profile startup/frame-budget tracing, dart mcp-server runtime inspection, leak_tracker_flutter_testing, and integration_test frame-budget oracles.",
       "skills": [
         "./plugins/flutter-performance/skills/flutter-jank-assessor"
       ]
