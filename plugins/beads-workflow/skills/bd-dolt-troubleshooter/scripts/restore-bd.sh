@@ -294,16 +294,16 @@ if [ -d .beads ] && command -v "$FINAL_BIN" >/dev/null 2>&1; then
     SKEW_OR_MIG="$("$FINAL_BIN" migrate --inspect 2>&1 || true)"
     REPO_MISMATCH="$("$FINAL_BIN" doctor 2>&1 | grep -i "Database belongs to different repository" || true)"
 
-    if echo "$SKEW_OR_MIG" | grep -qi -E "refusing to auto-apply|pending schema migration|schema version mismatch"; then
+    if echo "$SKEW_OR_MIG" | grep -qi -E "refusing to auto-apply|will not migrate it automatically|without explicit consent|needs [0-9]+ schema migration|pending schema migration|schema version mismatch"; then
         if [ "$AUTO_MIGRATE" -eq 1 ]; then
-            echo "    Pending schema migrations detected. Applying schema + metadata migrations with --force (--migrate active)..."
+            echo "    Pending schema migrations detected. Applying two-step schema + metadata migrations (--migrate active)..."
             "$FINAL_BIN" migrate schema --force || true
-            "$FINAL_BIN" migrate --force || true
+            "$FINAL_BIN" migrate --force --yes || true
             "$FINAL_BIN" vc commit -m "chore(bd): commit config working set" 2>/dev/null || true
         else
             echo "    [NOTE] Pending schema migrations detected."
             echo "    To apply migrations as the designated migrator, run:"
-            echo "      bd migrate schema --force && bd migrate --force"
+            echo "      bd migrate schema --force && bd migrate --force --yes"
             echo "    (Or re-run: $0 --migrate ${TARGET})"
         fi
     fi

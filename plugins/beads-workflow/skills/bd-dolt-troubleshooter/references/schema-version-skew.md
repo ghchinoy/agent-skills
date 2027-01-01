@@ -9,6 +9,13 @@ This guide covers troubleshooting and recovery runbooks for beads (`bd`) schema 
 **Symptom:** A newer bd version (e.g., a watcher app, agent tool, or second machine)
 fails to open the database with:
 ```
+# bd v1.5+ (clone / remote-backed):
+needs N schema migration(s) (vX -> v75); bd will not migrate it automatically
+
+# bd v1.5+ (local skew):
+bd does not migrate a database without explicit consent — run bd migrate schema
+
+# bd v1.3–v1.4:
 Failed to open beads database: failed to initialize schema: refusing to auto-apply
 N pending schema migrations to a remote-backed database (vX -> vY):
 migrating clones independently forks the schema (#4259)
@@ -36,32 +43,35 @@ The old server (the running `dolt sql-server`) continues serving the old schema.
 Any client querying for columns from the new schema (like `content_hash` or `storage_class`) gets
 SQL errors on every poll.
 
-**Before touching anything, take a filesystem-level backup.** During an active
+**Before touching anything, take a filesystem-level backup (ideally BEFORE upgrading host `bd`).** During an active
 skew, `bd`'s own safety nets are unreliable: `bd export --all` frequently hits
-the *same* missing-column error as `bd list` (it doesn't go through the gate,
-it just runs the failing query), and `bd vc status` / `bd dolt commit` hit the
-gate itself (see the dirty-working-set trap below). Don't trust either as a
-pre-migration backup:
+the *same* missing-column error as `bd list` (in `bd 1.4.2+/1.5.1` against `v66` DBs, even `BD_IGNORE_SCHEMA_SKEW=1 bd export --all` fails with `Error 1105: column arrival_seq could not be found`), and `bd vc status` / `bd dolt commit` hit the
+gate itself (see the dirty-working-set trap below). Snapshot GCS prefixes (`gcloud storage cp -r gs://<bucket>/<project> ...`) or `.beads/dolt` before upgrading host `bd`:
 ```bash
 cp -R .beads/dolt /tmp/bd-raw-snapshot-$(date +%Y%m%d-%H%M%S)
 ```
+
+> **`BD_SMART_GATE` (`#4516`) quirk in `bd v1.5.1`:** Running `bd dolt remote list` on an unmigrated workspace may print `Smart gate (BD_SMART_GATE): auto-applying N pending deterministic schema migrations...`, yet on `v66->v75` immediately fails with the explicit-consent error, and on `v74->v75` still leaves migration `0075` unapplied until `bd migrate schema --force`. Do not rely on `BD_SMART_GATE`; always run explicit `bd migrate schema --force`.
+>
+> **Repos with `dolt.auto-start: false`:** Start the Dolt server manually before migrating — in sandboxed shells, unset proxy variables so loopback server checks don't fail (`env -u HTTP_PROXY -u HTTPS_PROXY bd dolt start`).
 
 **Fix — apply once on primary, push, then pull on all clones:**
 
 ```bash
 # 1. On the machine with the running bd server (primary):
-#    In bd 1.3.x+, `bd migrate --force` alone updates the Dolt metadata version
-#    (e.g. 1.1.0 -> 1.3.1) WITHOUT executing pending SQL table migrations
-#    (such as 0054-0066, including 0060_add_storage_class.up.sql). Always run
-#    `bd migrate schema --force` FIRST to apply the SQL table migrations, and
-#    then `bd migrate --force` to update the metadata stamp.
-bd migrate schema --force                     # applies SQL table migrations (vX → vY)
-bd migrate --force                            # updates Dolt metadata version stamp
+#    In bd 1.3.x+ / v1.5.1, bare `bd migrate` / `bd migrate --force` alone updates
+#    the Dolt metadata version marker (e.g. 1.3.4 -> 1.5.1) WITHOUT executing pending
+#    SQL table migrations (e.g. up to v75 + clone-local v32). Always run
+#    `bd migrate schema --force` FIRST (also recomputes is_blocked), and then
+#    `bd migrate --force --yes` to update the metadata stamp.
+bd migrate schema --force                     # applies SQL table migrations (vX → v75)
+bd migrate --force --yes                      # updates Dolt metadata version stamp
 bd vc commit -m "chore(bd): commit config working set" 2>/dev/null || true
-bd recompute-blocked --json                   # repairs false blocked flags from migration 0059 (#7037)
+bd recompute-blocked --json                   # idempotent blocked-flag verification
 bd hooks install --force                      # updates git hooks to match the new bd version
 bd migrate --inspect       # confirm Schema Version is now vY and Registered Migrations: 0
-bd dolt push               # push migrated schema + data to remote
+bd dolt remote list        # verify remote names before pushing (Case B GCS may be e.g. `beads-run`, not `origin`)
+bd dolt push               # or: bd dolt push --remote <gcs-remote-name> (avoid pushing test remotes like `fishfood`)
 
 # 2. On every other clone (including the machine running the watcher):
 bd dolt pull               # pull the migrated schema from remote
@@ -102,9 +112,10 @@ dolt --data-dir .beads/dolt sql -q \
 dolt --data-dir .beads/dolt sql -q \
   "use <dolt_database>; CALL DOLT_COMMIT('-a', '-m', 'chore(bd): commit working set before schema migration');"
 
-# 3. Verify clean, then retry the bd migration
+# 3. Verify clean, then retry the two-step bd migration
 dolt --data-dir .beads/dolt sql -q "use <dolt_database>; select * from dolt_status"  # empty
-bd migrate --force
+bd migrate schema --force
+bd migrate --force --yes
 ```
 `<dolt_database>` is the name from `bd dolt show` (`Database:` field), e.g.
 `eldamo_server`. Find it and the data dir with `bd dolt show`; the data dir is
@@ -155,19 +166,21 @@ Only **one clone** may migrate a shared remote. If two clones migrate independen
 2. **Preflight pull**: Run `bd dolt pull`. If this pulls in an already-migrated schema from another clone, choose **adopt** (`bd bootstrap`).
 3. **If this machine is the designated migrator**:
    ```bash
-   # 1. Take a safe pre-migration backup of the JSONL export
+   # 1. Take a raw filesystem snapshot (do NOT rely on `bd export` during active skew)
+   cp -R .beads/dolt /tmp/bd-raw-snapshot-$(date +%s)
    cp .beads/issues.jsonl /tmp/beads-premigrate.jsonl
-   bd export -o /tmp/beads-export-backup.jsonl 2>/dev/null || true
 
-   # 2. Force the migration
-   bd migrate --force
+   # 2. Apply two-step schema + metadata migration
+   bd migrate schema --force
+   bd migrate --force --yes
 
    # 3. Verify
    bd migrate --inspect
    bd doctor
 
-   # 4. Publish to remote so all other clones can adopt
-   bd dolt push
+   # 4. Inspect remotes and publish so all other clones can adopt
+   bd dolt remote list
+   bd dolt push    # or: bd dolt push --remote <gcs-remote-name>
    ```
 4. **On all other clones**: Do NOT run `--force`. Simply run `bd dolt pull` (or `bd bootstrap` if re-cloning).
 
@@ -179,8 +192,9 @@ restarted.
 **Prevention:**
 
 - Before upgrading bd on any machine that has a watcher, agent, or second-machine
-  clone reading the same Dolt remote: apply `bd migrate schema && bd dolt push`
-  on the primary first, then update the secondary.
+  clone reading the same Dolt remote: snapshot GCS/local `.beads/dolt`, then apply
+  `bd migrate schema --force && bd migrate --force --yes && bd dolt push` (passing
+  `--remote <name>` if GCS is not `origin`) on the primary first, then update the secondary.
 - Add `bd migrate --inspect` to CI/release gates to catch schema drift before it
   reaches clones.
 - Keep all bd clients (CLI, watcher, agent) on the same version, or upgrade in

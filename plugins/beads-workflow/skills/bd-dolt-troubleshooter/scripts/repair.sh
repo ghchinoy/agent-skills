@@ -129,10 +129,18 @@ if echo "$MIG_CHECK $DOCTOR_CHECK" | grep -qi -E "requires dolt [0-9]+\.[0-9]+";
   red "    External dolt server is too old for this bd version. Upgrade dolt to >= 2.6.0 and restart the server before migrating."
   exit 2
 fi
-if echo "$MIG_CHECK $DOCTOR_CHECK" | grep -qi -E "refusing to auto-apply|pending schema migration|schema version mismatch|Database: version .* \(CLI:"; then
+if echo "$MIG_CHECK $DOCTOR_CHECK" | grep -qi -E "refusing to auto-apply|will not migrate it automatically|without explicit consent|needs [0-9]+ schema migration|pending schema migration|schema version mismatch|Database: version .* \(CLI:"; then
+  # In bd v1.5.1, `bd dolt remote list` on an unmigrated workspace can trigger BD_SMART_GATE
+  # and fail with an explicit-consent error; fall back to config.yaml or raw `dolt remote -v`.
   REMOTE_LIST=$(bd dolt remote list 2>/dev/null || true)
+  if [ -z "$REMOTE_LIST" ] && [ -f .beads/config.yaml ]; then
+    REMOTE_LIST=$(sed -n 's/^[[:space:]]*remote:[[:space:]]*//p' .beads/config.yaml | head -1 || true)
+  fi
+  if [ -z "$REMOTE_LIST" ] && [ -n "$META_DB" ] && [ -d ".beads/dolt/$META_DB" ] && command -v dolt >/dev/null 2>&1; then
+    REMOTE_LIST=$(dolt --data-dir .beads/dolt sql -q "use $META_DB; select name, url from dolt_remotes;" 2>/dev/null | tail -n +4 || true)
+  fi
   if [ -n "$REMOTE_LIST" ]; then
-    yellow "    Remote detected; running preflight 'bd dolt pull' before schema migration (#4516)..."
+    yellow "    Remote detected; running preflight 'bd dolt pull' before schema migration..."
     PULL_RC=0
     PULL_OUT=$(bd dolt pull 2>&1) || PULL_RC=$?
     if echo "$PULL_OUT" | grep -qi "no common ancestor"; then
@@ -146,9 +154,9 @@ if echo "$MIG_CHECK $DOCTOR_CHECK" | grep -qi -E "refusing to auto-apply|pending
       printf '%s\n' "$PULL_OUT" | sed 's/^/    /'
     fi
   fi
-  yellow "    Pending schema migrations detected. Applying schema + metadata migrations with --force..."
+  yellow "    Pending schema migrations detected. Applying two-step schema + metadata migrations..."
   bd migrate schema --force 2>&1 | sed 's/^/    /' || true
-  bd migrate --force 2>&1 | sed 's/^/    /' || true
+  bd migrate --force --yes 2>&1 | sed 's/^/    /' || true
   bd vc commit -m "chore(bd): commit config working set" >/dev/null 2>&1 || true
   bd recompute-blocked --json 2>&1 | sed 's/^/    /' || true
 else

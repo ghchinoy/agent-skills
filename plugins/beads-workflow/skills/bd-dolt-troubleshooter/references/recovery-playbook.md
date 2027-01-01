@@ -209,6 +209,13 @@ auto-applying would fork the schema across clones.
 
 Error signature:
 ```
+# bd v1.5+ (clone / remote-backed):
+needs N schema migration(s) (vX -> v75); bd will not migrate it automatically
+
+# bd v1.5+ (local skew):
+bd does not migrate a database without explicit consent — run bd migrate schema
+
+# bd v1.3–v1.4:
 refusing to auto-apply N pending schema migrations to a remote-backed database
 (vX -> vY): migrating clones independently forks the schema (#4259)
 ```
@@ -219,24 +226,24 @@ error running query ... error="column "<col>" could not be found in any table in
 
 **Recovery:**
 
-0. **Back up first, and don't trust `bd export` to do it.** During active skew,
-   `bd export --all` typically fails with the same missing-column error `bd
-   list` does (it runs the failing query directly rather than hitting the
-   gate). Take a raw filesystem copy instead:
+0. **Back up first (ideally BEFORE upgrading host `bd`), and don't trust `bd export` to do it.** During active skew,
+   `bd export --all` fails with missing-column errors (in `bd 1.4.2+/1.5.1` against `v66` DBs, even `BD_IGNORE_SCHEMA_SKEW=1` fails with `Error 1105: column arrival_seq could not be found`). Snapshot GCS prefixes (`gcloud storage cp -r`) or take a raw filesystem copy instead:
    ```bash
    cp -R .beads/dolt /tmp/bd-raw-snapshot-$(date +%Y%m%d-%H%M%S)
    ```
 
-1. On the **primary** host (where the main bd server runs):
+1. On the **primary** host (where the main bd server runs; if `dolt.auto-start: false`, start it first with `env -u HTTP_PROXY -u HTTPS_PROXY bd dolt start`):
    ```bash
-   # In bd 1.3.x+, `bd migrate --force` alone updates Dolt metadata without
-   # applying SQL table migrations (0054-0066). Always run `bd migrate schema --force`
-   # FIRST, followed by `bd migrate --force`, then commit any dirty config rows:
-   bd migrate schema --force                     # apply SQL table migrations (vX → vY)
-   bd migrate --force                            # update Dolt metadata version stamp
+   # In bd 1.3.x+ / v1.5.1, bare `bd migrate` / `bd migrate --force` alone updates
+   # Dolt metadata without applying SQL table migrations (e.g. up to v75 + clone-local v32).
+   # Do NOT rely on BD_SMART_GATE (#4516). Always run `bd migrate schema --force` FIRST,
+   # followed by `bd migrate --force --yes`, then commit any dirty config rows:
+   bd migrate schema --force                     # apply SQL table migrations (vX → v75; recomputes is_blocked)
+   bd migrate --force --yes                      # update Dolt metadata version stamp
    bd vc commit -m "chore(bd): commit config working set" 2>/dev/null || true
    bd migrate --inspect                          # confirm Schema Version is now vY
-   bd dolt push                                  # push to remote
+   bd dolt remote list                           # verify remote names before pushing
+   bd dolt push                                  # or: bd dolt push --remote <gcs-remote-name> (Case B)
    ```
 
 2. On **every other clone** (including the watcher machine):
@@ -268,9 +275,10 @@ dolt --data-dir .beads/dolt sql -q \
 dolt --data-dir .beads/dolt sql -q \
   "use $DB; CALL DOLT_COMMIT('-a', '-m', 'chore(bd): commit working set before schema migration');"
 
-# 3. Verify clean (empty result), then retry
+# 3. Verify clean (empty result), then retry two-step migration
 dolt --data-dir .beads/dolt sql -q "use $DB; select * from dolt_status"
-bd migrate --force
+bd migrate schema --force
+bd migrate --force --yes
 ```
 
 **If `bd migrate` itself fails for other reasons** (the server is stuck or the
@@ -278,7 +286,8 @@ schema is partially applied):
 ```bash
 bd dolt stop
 bd dolt start
-bd migrate --force --verbose   # retry with detail
+bd migrate schema --force
+bd migrate --force --yes --verbose   # retry with detail
 ```
 
 **Upgrade order rule:** always migrate-and-push on the primary before updating
@@ -347,7 +356,7 @@ preflight so the skew surfaces before you rely on writes.
 ```
 Error: failed to open database: database "<name>" not found on Dolt server at 127.0.0.1:<port>
 ```
-Simultaneously, `bd doctor` reports 3 errors and 6 cascading Federation warnings (`Federation remotesapi: remotesapi port 8080 not accessible`, `Peer Connectivity`, `Sync Staleness`, etc.) even when the project does not use federation.
+Simultaneously, `bd doctor` reports 3 errors and 6 cascading Federation warnings (`Federation remotesapi: remotesapi port 8080 not accessible`, `Peer Connectivity`, `Sync Staleness`, etc.) even when the project does not use federation. *(Note: in `bd v1.5.1`, `Federation remotesapi: remotesapi port 8080 not accessible` also appears as a benign false-positive on healthy per-repo Dolt servers using GCS bucket federation when `dolt.shared-server` is disabled.)*
 
 **Root cause (two-part):**
 1. `.beads/dolt/` is gitignored runtime state. On first invocation on a new clone, `bd` auto-starts `dolt sql-server` against an empty `.beads/dolt/` directory (which exposes only a default empty `dolt` database, not `<name>`).
@@ -381,7 +390,7 @@ fi
 # 4. Backfill local repo fingerprint & project_id metadata, commit Dolt working set, and verify
 bd doctor --fix --yes
 bd vc commit -m "chore(bd): commit metadata after bootstrap"
-bd doctor          # should pass with 0 warnings, 0 errors
+bd doctor          # should pass cleanly (ignore `Federation remotesapi: port 8080` on per-repo servers in bd v1.5.1)
 ```
 
 ### Sub-case I.2: Unreachable `sync.remote` (e.g., GCS 403 / offline) with git-tracked `.beads/issues.jsonl`
@@ -533,11 +542,11 @@ SELECT id, title, status FROM issues WHERE id NOT IN (SELECT id FROM issues AS O
 
 - **Local `main` is a strict superset of `origin/main`** (0 rows exist only on `origin/main`, and local timestamps are strictly newer):
   1. Snapshot `.beads/dolt` first (`cp -R .beads/dolt /tmp/bd-raw-snapshot-$(date +%s)`).
-  2. Apply any pending schema migrations locally (`bd migrate schema --force && bd migrate --force`).
-  3. Confirm with the human operator, then overwrite the stale remote history:
+  2. Apply any pending schema migrations locally (`bd migrate schema --force && bd migrate --force --yes`).
+  3. Confirm with the human operator, inspect `bd dolt remote list`, then overwrite the stale remote history:
      ```bash
-     bd dolt push --force
-     bd dolt pull   # should now succeed cleanly
+     bd dolt push --force          # or: bd dolt push --remote <gcs-remote-name> --force
+     bd dolt pull                  # should now succeed cleanly
      ```
   4. Re-export JSONL (`bd export -o .beads/issues.jsonl`) and tell any other clones to adopt the converged history (`rm -rf .beads/dolt && bd bootstrap`).
 - **`origin/main` is authoritative** (0 rows exist only in local `main`, or local was a stray `bd init`):

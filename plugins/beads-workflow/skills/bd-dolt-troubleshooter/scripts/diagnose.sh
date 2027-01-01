@@ -111,16 +111,17 @@ fi
 
 info "0b. Schema version skew & pending migrations (client binary vs database)"
 SKEW=""
+MIG_CHECK=""
 if [ "${SKIP_DB_CALLS:-0}" -eq 1 ]; then
   yellow "    Skipping schema checks (resolve cross-era workspace or lock contention first)."
 else
   DOCTOR_OUT=$(bd doctor 2>&1 || true)
-  SKEW=$(echo "$DOCTOR_OUT" | grep -i -E "schema version mismatch|schema skew|pending schema migration|refusing to auto-apply|Database: version .* \(CLI:" | head -1 || true)
+  SKEW=$(echo "$DOCTOR_OUT" | grep -i -E "schema version mismatch|schema skew|pending schema migration|refusing to auto-apply|will not migrate it automatically|without explicit consent|needs [0-9]+ schema migration|Database: version .* \(CLI:" | head -1 || true)
   if [ -z "$SKEW" ]; then
     # Also check bd migrate --inspect output for migration gates or schema version mismatch
     MIG_CHECK=$(bd migrate --inspect 2>&1 || true)
-    if echo "$MIG_CHECK" | grep -qi -E "refusing to auto-apply|pending schema migration|schema version mismatch"; then
-      SKEW=$(echo "$MIG_CHECK" | grep -i -E "refusing to auto-apply|pending schema migration|schema version mismatch" | head -1)
+    if echo "$MIG_CHECK" | grep -qi -E "refusing to auto-apply|will not migrate it automatically|without explicit consent|needs [0-9]+ schema migration|pending schema migration|schema version mismatch"; then
+      SKEW=$(echo "$MIG_CHECK" | grep -i -E "refusing to auto-apply|will not migrate it automatically|without explicit consent|needs [0-9]+ schema migration|pending schema migration|schema version mismatch" | head -1)
     fi
   fi
 
@@ -139,9 +140,10 @@ else
       red "         (CGO/ICU + PATH-copy caveats: SKILL.md 'Client BEHIND the Database')."
       red "    Do NOT run 'bd migrate' on the old binary; it can't apply a schema it doesn't know."
     else
-      red "    Database has pending migrations blocked by remote-sync gate (or .local_version skipped prompt)."
+      red "    Database has pending migrations blocked by schema consent/remote-sync gate (or .local_version skipped prompt)."
       red "    Fix: First run 'bd dolt pull' (if 'no common ancestor', see recovery-playbook.md Case K)."
-      red "         Then, on the single designated migrator: bd migrate schema --force && bd migrate --force && bd vc commit -m 'chore(bd): commit config working set' && bd recompute-blocked --json && bd dolt push"
+      red "         Then, on the single designated migrator: bd migrate schema --force && bd migrate --force --yes && bd vc commit -m 'chore(bd): commit config working set' && bd recompute-blocked --json && bd dolt remote list && bd dolt push"
+      red "         (Pass '--remote <name>' if GCS federation uses a non-origin remote such as 'beads-run'.)"
     fi
     ISSUES=$((ISSUES+1))
   else
@@ -323,7 +325,7 @@ for l in open('.beads/issues.jsonl'):
     if [ "$DOLT" = "$JSONL" ]; then
       green "    $id: dolt=$DOLT jsonl=$JSONL OK"
     elif [ "$DOLT" = "?" ]; then
-      if echo "$DOLT_RAW" | grep -qi -E "refusing to auto-apply|Database belongs to different repository|schema version|not found on Dolt server"; then
+      if echo "$DOLT_RAW" | grep -qi -E "refusing to auto-apply|will not migrate it automatically|without explicit consent|needs [0-9]+ schema migration|Database belongs to different repository|schema version|not found on Dolt server"; then
         red "    $id: dolt=? (bd query failed due to missing server DB / schema skew / repo-id mismatch; see checks 0 & 0b)"
       else
         red "    $id: dolt=? jsonl=$JSONL MISMATCH (query failed)"

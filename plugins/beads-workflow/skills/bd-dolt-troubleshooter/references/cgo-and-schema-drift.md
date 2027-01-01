@@ -63,7 +63,7 @@ scripts/restore-bd.sh
 scripts/restore-bd.sh --main
 
 # Or target a specific release tag/pseudo-version:
-scripts/restore-bd.sh v1.4.1
+scripts/restore-bd.sh v1.5.1
 ```
 
 What `scripts/restore-bd.sh` does automatically:
